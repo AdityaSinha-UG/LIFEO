@@ -33,6 +33,27 @@ I built **LIFEO** so managing real life feels like progressing through your own 
 
 ---
 
+## How ChatGPT Helped Build LIFEO
+
+LIFEO started as a raw idea — wanting a personal life-management system that felt more like a real-life RPG than a boring checklist. **ChatGPT** played a major role in turning that idea into a clear, buildable product:
+
+- **Idea & Product Direction** — Helped brainstorm and refine the core concept of combining daily checklists, Main Goals, Side Quests, XP/level progression, accountability, and wellbeing into one cohesive system.
+- **Prompt Engineering & Requirements** — Helped break the vision down into structured, step-by-step development prompts covering architecture, UI/UX principles, local-first storage, XP idempotency rules, activity feedback (`Newly added` / `Updated`), and quality checks.
+- **Design & UX Refinement** — Helped critique the layout, simplify the Home page around the daily checklist, organize automatic categorisation (`DAILY QUESTS`, `MAIN GOALS`, `SIDE QUESTS`), and keep the interface focused without clutter.
+- **Safety & Scope Discipline** — Helped establish clear boundaries such as keeping wellbeing data private, distinguishing self-reported check-ins from verified medical records, and avoiding fabricated data or fake AI responses.
+
+---
+
+## Future Roadmap
+
+LIFEO is intentionally designed to be extensible without rewriting the app:
+
+- **OpenAI Brain (Bring Your Own API Key)** — The command layer uses a pluggable `CommandProvider` interface (`src/engine/commandParser.ts`). In a future release, users will be able to optionally connect their own **OpenAI API key** to power smarter natural-language planning, multi-step schedule adjustments, goal breakdowns, and deeper daily reviews — while keeping the local offline parser available as the default fallback.
+- **LIFEO Fitness Coach** — A dedicated coaching module focused on sustainable training, mobility, and recovery routines tailored to each user's schedule, energy levels, and physical restrictions (for example, keeping exercises safe around recovering injuries) — integrated directly with the daily checklist and Wellbeing journal.
+- **Richer Insights & Sync Options** — Optional cross-device sync and smarter trend summaries based purely on real recorded history.
+
+---
+
 ## Tech Stack
 
 - **React 19** + **TypeScript** + **Vite**
