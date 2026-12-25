@@ -75,7 +75,6 @@ export function createDefaultProfile(): PlayerProfile {
     notificationsEnabled: false,
     dailyReminderTime: '21:00',
     xpConfig: { ...DEFAULT_XP_CONFIG },
-    isDemoMode: false,
     createdAt: now,
     updatedAt: now,
   };

@@ -7,7 +7,6 @@ import {
   Trophy,
   Palette,
   HardDrive,
-  Play,
   Sliders,
   Check,
 } from 'lucide-react';
@@ -27,7 +26,6 @@ export function ProfileView() {
     updateProfile,
     exportBackupJson,
     importBackupJson,
-    loadDemoMode,
     resetAllData,
     pushToast,
   } = useLifeOS();
@@ -136,11 +134,6 @@ export function ProfileView() {
               <span className="accent-soft font-mono-num rounded-lg px-2.5 py-0.5 text-xs font-bold">
                 LVL {levelProgress.level}
               </span>
-              {profile.isDemoMode && (
-                <span className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-300">
-                  Demo Mode
-                </span>
-              )}
             </div>
             <div className="max-w-md">
               <div className="mb-1 flex justify-between font-mono-num text-xs text-slate-400">
@@ -364,15 +357,6 @@ export function ProfileView() {
             onChange={handleImportFile}
             className="hidden"
           />
-
-          <button
-            type="button"
-            onClick={loadDemoMode}
-            className="inline-flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
-          >
-            <Play className="h-4 w-4" />
-            Load Demo Mode
-          </button>
         </div>
 
         {/* XP History Preview */}

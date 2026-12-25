@@ -83,13 +83,6 @@ export function AppShell({
           </button>
         </div>
 
-        {/* Demo Mode Indicator */}
-        {profile.isDemoMode && !collapsed && (
-          <div className="mx-3 mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-300">
-            Demo Mode Active — Sample data only
-          </div>
-        )}
-
         {/* Nav Items */}
         <nav className="flex-1 space-y-1 px-3 py-2">
           {NAV_ITEMS.map((item) => {
@@ -218,12 +211,6 @@ export function AppShell({
             </button>
           </div>
         </header>
-
-        {profile.isDemoMode && (
-          <div className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-center text-xs text-amber-200 md:hidden">
-            Demo Mode Active — Sample records only
-          </div>
-        )}
 
         <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-24 pt-5 md:px-8 md:pb-10 md:pt-7">
           {children}

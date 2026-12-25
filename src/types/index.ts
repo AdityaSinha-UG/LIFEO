@@ -60,7 +60,6 @@ export interface PlayerProfile {
   notificationsEnabled: boolean;
   dailyReminderTime: string;
   xpConfig: XPConfig;
-  isDemoMode: boolean;
   createdAt: string;
   updatedAt: string;
 }

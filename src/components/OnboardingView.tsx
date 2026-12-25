@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Send, Check, ArrowRight, Play } from 'lucide-react';
+import { Send, Check, ArrowRight } from 'lucide-react';
 import { PlayerAvatar } from './ui/Primitives';
 import { useLifeOS } from '../state/LifeOSContext';
 import { localCommandProvider } from '../engine/commandParser';
@@ -22,7 +22,6 @@ export function OnboardingView() {
     updateProfile,
     completeOnboarding,
     applyProposedActions,
-    loadDemoMode,
   } = useLifeOS();
 
   const [username, setUsername] = useState(profile.username === 'Player One' ? '' : profile.username);
@@ -132,14 +131,6 @@ export function OnboardingView() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={loadDemoMode}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-300 transition hover:bg-amber-500/20"
-            >
-              <Play className="h-3.5 w-3.5" />
-              Try Demo Mode
-            </button>
             <button
               type="button"
               onClick={handleFinish}

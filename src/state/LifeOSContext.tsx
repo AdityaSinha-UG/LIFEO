@@ -40,7 +40,6 @@ import { computeAccountabilityInsights } from '../engine/accountabilityEngine';
 import { ACCENT_THEMES } from '../theme/tokens';
 import { generateId } from '../lib/validation';
 import { toLocalDateString } from '../lib/date';
-import { buildDemoDataset } from '../lib/demoData';
 
 export interface ToastMessage {
   id: string;
@@ -126,8 +125,6 @@ interface LifeOSContextValue {
 
   exportBackupJson: () => Promise<string>;
   importBackupJson: (jsonText: string) => Promise<void>;
-  loadDemoMode: () => Promise<void>;
-  exitDemoAndReset: () => Promise<void>;
   resetAllData: () => Promise<void>;
 }
 
@@ -790,38 +787,6 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
     [pushToast]
   );
 
-  const loadDemoMode = useCallback(async () => {
-    const demo = buildDemoDataset();
-    await Promise.all([
-      idbPut('meta', demo.profile),
-      idbReplaceStore('quests', demo.quests),
-      idbReplaceStore('routines', demo.routines),
-      idbReplaceStore('habits', demo.habits),
-      idbReplaceStore('tasks', demo.tasks),
-      idbReplaceStore('dailyPlans', []),
-      idbReplaceStore('xpEvents', demo.xpEvents),
-      idbReplaceStore('wellbeingEntries', demo.wellbeingEntries),
-      idbReplaceStore('reviews', []),
-      idbReplaceStore('commandLogs', []),
-    ]);
-    setProfile(demo.profile);
-    setQuests(demo.quests);
-    setRoutines(demo.routines);
-    setHabits(demo.habits);
-    setTasks(demo.tasks);
-    setDailyPlans([]);
-    setXpEvents(demo.xpEvents);
-    setWellbeingEntries(demo.wellbeingEntries);
-    setReviews([]);
-    setCommandLogs([]);
-    setActiveSection('home');
-    pushToast({
-      title: 'Demo Mode loaded',
-      detail: 'Sample data is clearly labeled and can be reset anytime in Settings.',
-      tone: 'info',
-    });
-  }, [pushToast]);
-
   const resetAllData = useCallback(async () => {
     const fresh = await resetAllDbData();
     setProfile(fresh.profile);
@@ -837,8 +802,6 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
     setActiveSection('home');
     pushToast({ title: 'Application reset', detail: 'All local data cleared.', tone: 'info' });
   }, [pushToast]);
-
-  const exitDemoAndReset = resetAllData;
 
   const openCommandModal = useCallback((mode: 'command' | 'edit_life' | 'onboarding' = 'command') => {
     setCommandModalMode(mode);
@@ -901,8 +864,6 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
     applyProposedActions,
     exportBackupJson,
     importBackupJson,
-    loadDemoMode,
-    exitDemoAndReset,
     resetAllData,
   };
 
