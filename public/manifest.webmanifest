@@ -1,0 +1,17 @@
+{
+  "name": "LIFEO",
+  "short_name": "LIFEO",
+  "description": "Local-first personal life operating system combining a focused daily checklist, RPG quests, XP progression, and wellbeing.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#090B0E",
+  "theme_color": "#090B0E",
+  "icons": [
+    {
+      "src": "./pfp.jpg",
+      "sizes": "any",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+import React, { useState } from 'react';
+import { LifeOSProvider, useLifeOS } from './state/LifeOSContext';
+import { AppShell } from './components/AppShell';
+import { OnboardingView } from './components/OnboardingView';
+import { CommandCenterModal } from './components/CommandCenterModal';
+import { TaskFormModal } from './components/TaskFormModal';
+import { ToastAndLevelUpOverlays } from './components/ui/Overlays';
+import { HomeView } from './views/HomeView';
+import { PlannerView } from './views/PlannerView';
+import { QuestsView } from './views/QuestsView';
+import { ProgressView } from './views/ProgressView';
+import { WellbeingView } from './views/WellbeingView';
+import { ProfileView } from './views/ProfileView';
+import { Task } from './types';
+import { toLocalDateString } from './lib/date';
+
+function LifeOSAppContent() {
+  const { ready, profile, activeSection, selectedDate } = useLifeOS();
+  const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [taskDefaultDate, setTaskDefaultDate] = useState(toLocalDateString());
+
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#090B0E] text-slate-300">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/10 border-t-[var(--accent)]" />
+          <span className="font-display text-xs tracking-widest uppercase text-slate-500">
+            Loading LIFEO
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!profile.onboardingCompleted) {
+    return (
+      <>
+        <OnboardingView />
+        <ToastAndLevelUpOverlays />
+      </>
+    );
+  }
+
+  const openAddTask = (dateStr?: string) => {
+    setEditingTask(null);
+    setTaskDefaultDate(dateStr ?? selectedDate ?? toLocalDateString());
+    setTaskModalOpen(true);
+  };
+
+  const openEditTask = (task: Task) => {
+    setEditingTask(task);
+    setTaskDefaultDate(task.taskDate);
+    setTaskModalOpen(true);
+  };
+
+  return (
+    <AppShell onQuickAddTask={() => openAddTask()}>
+      {activeSection === 'home' && (
+        <HomeView onAddTask={() => openAddTask(toLocalDateString())} onEditTask={openEditTask} />
+      )}
+      {activeSection === 'planner' && (
+        <PlannerView onAddTask={(d) => openAddTask(d)} onEditTask={openEditTask} />
+      )}
+      {activeSection === 'quests' && <QuestsView />}
+      {activeSection === 'progress' && <ProgressView />}
+      {activeSection === 'wellbeing' && <WellbeingView />}
+      {activeSection === 'profile' && <ProfileView />}
+
+      <TaskFormModal
+        open={taskModalOpen}
+        onClose={() => setTaskModalOpen(false)}
+        initialTask={editingTask}
+        defaultDate={taskDefaultDate}
+      />
+      <CommandCenterModal />
+      <ToastAndLevelUpOverlays />
+    </AppShell>
+  );
+}
+
+export default function App() {
+  return (
+    <LifeOSProvider>
+      <LifeOSAppContent />
+    </LifeOSProvider>
+  );
+}
