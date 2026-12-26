@@ -18,6 +18,12 @@ import {
   detectScheduleConflicts,
   getFreeSlotsForWeekday,
 } from '../engine/scheduleEngine';
+import {
+  createDefaultComprehensiveSurvey,
+  generateWeeklyTimetableFromSurvey,
+  getHomeworkXpForDifficulty,
+  suggestHomeworkSlots,
+} from '../engine/timetableEngine';
 import { addDays, getCalendarMonthGrid, toLocalDateString } from '../lib/date';
 import { Routine, Task, UserSurvey, XPEvent } from '../types';
 
@@ -320,5 +326,70 @@ describe('Personalized Scheduling Rule Engine', () => {
     const challenges = computeWeeklyChallenges({ tasks, wellbeingEntries: [], todayStr: today });
     const moveChallenge = challenges.find((c) => c.id === 'wc-move-3');
     expect(moveChallenge?.completed).toBe(true);
+  });
+});
+
+describe('Timetable & Homework Rule Engine', () => {
+  it('generates weekly timetable separating fixed commitments from actionable activities without overlap', () => {
+    const survey = createDefaultComprehensiveSurvey();
+    survey.education.isStudent = true;
+    survey.education.institutionName = 'NIT';
+    survey.education.lectureStart = '09:00';
+    survey.education.lectureEnd = '17:00';
+    survey.education.travelMinutesEachWay = 25;
+    survey.learningSkills = [
+      {
+        id: 'sk-jp',
+        name: 'Japanese',
+        level: 'beginner',
+        objective: 'N5 prep',
+        frequencyPerWeek: 6,
+        preferredDays: [1, 2, 3, 4, 5, 6],
+        preferredTimeSlot: 'Evening',
+        sessionMinutes: 40,
+      },
+      {
+        id: 'sk-dsa',
+        name: 'DSA',
+        level: 'beginner',
+        objective: 'Problem solving',
+        frequencyPerWeek: 5,
+        preferredDays: [1, 2, 3, 4, 5],
+        preferredTimeSlot: 'Evening',
+        sessionMinutes: 45,
+      },
+    ];
+
+    const timetable = generateWeeklyTimetableFromSurvey(survey);
+    expect(timetable.some((a) => a.kind === 'fixed' && a.title.includes('College'))).toBe(true);
+    expect(timetable.some((a) => a.kind === 'actionable' && a.title.includes('Japanese'))).toBe(true);
+    expect(timetable.some((a) => a.kind === 'actionable' && a.title.includes('DSA'))).toBe(true);
+
+    // Confirm Monday activities never overlap each other
+    const monday = timetable
+      .filter((a) => a.daysOfWeek.includes(1))
+      .sort((a, b) => a.startTime.localeCompare(b.startTime));
+    for (let i = 1; i < monday.length; i += 1) {
+      expect(monday[i].startTime >= monday[i - 1].endTime).toBe(true);
+    }
+  });
+
+  it('suggests free homework slots around occupied timetable', () => {
+    const survey = createDefaultComprehensiveSurvey();
+    const timetable = generateWeeklyTimetableFromSurvey(survey);
+    const slots = suggestHomeworkSlots({
+      date: '2026-12-28',
+      activities: timetable,
+      wakeTime: survey.wakeTime,
+      sleepTime: survey.sleepTime,
+      slotDurationMinutes: 45,
+    });
+    expect(slots.length).toBeGreaterThan(0);
+  });
+
+  it('uses difficulty-based 2–3 XP rewards for homework', () => {
+    expect(getHomeworkXpForDifficulty('easy')).toBe(2);
+    expect(getHomeworkXpForDifficulty('medium')).toBe(2);
+    expect(getHomeworkXpForDifficulty('hard')).toBe(3);
   });
 });

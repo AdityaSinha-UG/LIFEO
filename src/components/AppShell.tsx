@@ -10,6 +10,7 @@ import {
   PanelLeftOpen,
   SlidersHorizontal,
   BookOpen,
+  GraduationCap,
   Plus,
 } from 'lucide-react';
 import { useLifeOS } from '../state/LifeOSContext';
@@ -18,7 +19,8 @@ import { XPBar, PlayerAvatar } from './ui/Primitives';
 import { AVATAR_OPTIONS } from '../theme/tokens';
 
 const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'home', label: 'Home', icon: Home },
+  { id: 'home', label: 'Daily', icon: Home },
+  { id: 'homework', label: 'Homework', icon: GraduationCap },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'quests', label: 'Quests', icon: Swords },
   { id: 'notes', label: 'Notes', icon: BookOpen },
@@ -220,7 +222,7 @@ export function AppShell({
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-7 border-t border-white/[0.08] bg-[#0C0F14]/95 px-0.5 py-1.5 backdrop-blur md:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 flex overflow-x-auto border-t border-white/[0.08] bg-[#0C0F14]/95 px-1 py-1.5 backdrop-blur md:hidden">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;
@@ -229,11 +231,11 @@ export function AppShell({
               key={item.id}
               type="button"
               onClick={() => setActiveSection(item.id)}
-              className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium transition ${
+              className={`flex min-w-[60px] flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium transition ${
                 active ? 'text-[var(--accent)]' : 'text-slate-500'
               }`}
             >
-              <Icon className="h-[18px] w-[18px]" />
+              <Icon className="h-[17px] w-[17px]" />
               <span>{item.label}</span>
             </button>
           );

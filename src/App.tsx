@@ -4,22 +4,26 @@ import { AppShell } from './components/AppShell';
 import { OnboardingView } from './components/OnboardingView';
 import { ScheduleAdjustModal } from './components/ScheduleAdjustModal';
 import { TaskFormModal } from './components/TaskFormModal';
+import { HomeworkModal } from './components/HomeworkModal';
 import { ToastAndLevelUpOverlays } from './components/ui/Overlays';
 import { HomeView } from './views/HomeView';
+import { HomeworkView } from './views/HomeworkView';
 import { CalendarView } from './views/CalendarView';
 import { QuestsView } from './views/QuestsView';
 import { NotesView } from './views/NotesView';
 import { ProgressView } from './views/ProgressView';
 import { WellbeingView } from './views/WellbeingView';
 import { ProfileView } from './views/ProfileView';
-import { Task } from './types';
+import { HomeworkItem, Task } from './types';
 import { toLocalDateString } from './lib/date';
 
 function LifeOSAppContent() {
   const { ready, profile, activeSection, selectedDate } = useLifeOS();
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [homeworkModalOpen, setHomeworkModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [editingHomework, setEditingHomework] = useState<HomeworkItem | null>(null);
   const [taskDefaultDate, setTaskDefaultDate] = useState(toLocalDateString());
 
   if (!ready) {
@@ -56,6 +60,16 @@ function LifeOSAppContent() {
     setTaskModalOpen(true);
   };
 
+  const openAddHomework = () => {
+    setEditingHomework(null);
+    setHomeworkModalOpen(true);
+  };
+
+  const openEditHomework = (hw: HomeworkItem) => {
+    setEditingHomework(hw);
+    setHomeworkModalOpen(true);
+  };
+
   return (
     <AppShell
       onQuickAddTask={() => openAddTask()}
@@ -63,9 +77,15 @@ function LifeOSAppContent() {
     >
       {activeSection === 'home' && (
         <HomeView
-          onAddTask={() => openAddTask(toLocalDateString())}
-          onEditTask={openEditTask}
+          onAddHomework={openAddHomework}
+          onEditHomework={openEditHomework}
           onOpenScheduleStudio={() => setScheduleModalOpen(true)}
+        />
+      )}
+      {activeSection === 'homework' && (
+        <HomeworkView
+          onAddHomework={openAddHomework}
+          onEditHomework={openEditHomework}
         />
       )}
       {activeSection === 'calendar' && (
@@ -86,6 +106,11 @@ function LifeOSAppContent() {
         onClose={() => setTaskModalOpen(false)}
         initialTask={editingTask}
         defaultDate={taskDefaultDate}
+      />
+      <HomeworkModal
+        open={homeworkModalOpen}
+        onClose={() => setHomeworkModalOpen(false)}
+        initialItem={editingHomework}
       />
       <ScheduleAdjustModal
         open={scheduleModalOpen}

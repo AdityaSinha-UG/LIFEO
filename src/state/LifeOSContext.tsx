@@ -5,9 +5,13 @@ import {
   AppBackupPayload,
   CalendarEvent,
   CommandLogItem,
+  ComprehensiveSurvey,
+  DEFAULT_HOMEWORK_XP,
   DailyPlan,
   DailyReview,
   Habit,
+  HomeworkDifficulty,
+  HomeworkItem,
   LevelProgress,
   NavSection,
   NoteEntry,
@@ -15,9 +19,11 @@ import {
   ProposedAction,
   Quest,
   Routine,
+  Subject,
   Task,
   TaskCategory,
   TaskPriority,
+  TimetableActivity,
   UserSurvey,
   WeeklyChallenge,
   WellbeingEntry,
@@ -46,6 +52,7 @@ import {
   computeWeeklyChallenges,
   GeneratedRoutinePlan,
 } from '../engine/scheduleEngine';
+import { SUBJECT_COLORS } from '../engine/timetableEngine';
 import { ACCENT_THEMES } from '../theme/tokens';
 import { generateId } from '../lib/validation';
 import { toLocalDateString } from '../lib/date';
@@ -74,6 +81,9 @@ interface LifeOSContextValue {
   wellbeingEntries: WellbeingEntry[];
   calendarEvents: CalendarEvent[];
   notes: NoteEntry[];
+  subjects: Subject[];
+  timetableActivities: TimetableActivity[];
+  homework: HomeworkItem[];
   reviews: DailyReview[];
   commandLogs: CommandLogItem[];
 
@@ -145,6 +155,39 @@ interface LifeOSContextValue {
   ) => Promise<NoteEntry>;
   deleteNote: (id: string) => Promise<void>;
 
+  addSubject: (name: string, code?: string) => Promise<Subject>;
+  deleteSubject: (id: string) => Promise<void>;
+
+  addTimetableActivity: (
+    input: Omit<TimetableActivity, 'id' | 'completedDates' | 'xpAwardedDates' | 'createdAt' | 'updatedAt'>
+  ) => Promise<TimetableActivity>;
+  updateTimetableActivity: (id: string, patch: Partial<TimetableActivity>) => Promise<void>;
+  deleteTimetableActivity: (id: string) => Promise<void>;
+  toggleActivityCompleteForDate: (activityId: string, dateStr: string) => Promise<void>;
+
+  addHomework: (input: {
+    subjectId: string;
+    title: string;
+    description: string;
+    dueDate: string;
+    plannedWorkDate?: string | null;
+    plannedStartTime?: string | null;
+    plannedEndTime?: string | null;
+    difficulty: HomeworkDifficulty;
+    xpReward?: number;
+  }) => Promise<HomeworkItem>;
+  updateHomework: (id: string, patch: Partial<HomeworkItem>) => Promise<void>;
+  deleteHomework: (id: string) => Promise<void>;
+  toggleHomeworkComplete: (id: string) => Promise<void>;
+
+  saveSurveyDraft: (survey: ComprehensiveSurvey) => Promise<void>;
+  applyComprehensiveSurvey: (
+    survey: ComprehensiveSurvey,
+    username: string | undefined,
+    generatedActivities: TimetableActivity[],
+    subjectNames: string[]
+  ) => Promise<void>;
+
   applySurveyPlan: (survey: UserSurvey, plan: GeneratedRoutinePlan, username?: string) => Promise<void>;
 
   saveCommandLog: (log: CommandLogItem) => Promise<void>;
@@ -172,6 +215,9 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
   const [wellbeingEntries, setWellbeingEntries] = useState<WellbeingEntry[]>([]);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [notes, setNotes] = useState<NoteEntry[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [timetableActivities, setTimetableActivities] = useState<TimetableActivity[]>([]);
+  const [homework, setHomework] = useState<HomeworkItem[]>([]);
   const [reviews, setReviews] = useState<DailyReview[]>([]);
   const [commandLogs, setCommandLogs] = useState<CommandLogItem[]>([]);
 
@@ -250,6 +296,9 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
         setWellbeingEntries(data.wellbeingEntries);
         setCalendarEvents(data.calendarEvents);
         setNotes(data.notes);
+        setSubjects(data.subjects);
+        setTimetableActivities(data.timetableActivities);
+        setHomework(data.homework);
         setReviews(data.reviews);
         setCommandLogs(data.commandLogs);
         setReady(true);
@@ -815,6 +864,329 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
     await idbDelete('notes', id);
   }, []);
 
+  const addSubject = useCallback(
+    async (name: string, code?: string): Promise<Subject> => {
+      const trimmed = name.trim();
+      const existing = subjects.find((s) => s.name.toLowerCase() === trimmed.toLowerCase());
+      if (existing) return existing;
+      const subj: Subject = {
+        id: generateId('subj'),
+        name: trimmed,
+        code: code?.trim() || undefined,
+        color: SUBJECT_COLORS[subjects.length % SUBJECT_COLORS.length],
+        createdAt: new Date().toISOString(),
+      };
+      setSubjects((prev) => [...prev, subj]);
+      await idbPut('subjects', subj);
+      pushToast({ title: `Newly added: ${subj.name}`, detail: 'Subject', tone: 'success' });
+      return subj;
+    },
+    [subjects, pushToast]
+  );
+
+  const deleteSubject = useCallback(async (id: string) => {
+    setSubjects((prev) => prev.filter((s) => s.id !== id));
+    await idbDelete('subjects', id);
+  }, []);
+
+  const addTimetableActivity: LifeOSContextValue['addTimetableActivity'] = useCallback(
+    async (input) => {
+      const now = new Date().toISOString();
+      const act: TimetableActivity = {
+        ...input,
+        id: generateId('act'),
+        completedDates: [],
+        xpAwardedDates: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      setTimetableActivities((prev) =>
+        [...prev, act].sort((a, b) => a.startTime.localeCompare(b.startTime))
+      );
+      await idbPut('timetableActivities', act);
+      markItemNew(act.id);
+      pushToast({
+        title: `Newly added: ${act.title}`,
+        detail: `${act.kind === 'fixed' ? 'Fixed Commitment' : 'Daily Timetable'} • ${act.startTime}–${act.endTime}`,
+        tone: 'success',
+      });
+      return act;
+    },
+    [markItemNew, pushToast]
+  );
+
+  const updateTimetableActivity = useCallback(
+    async (id: string, patch: Partial<TimetableActivity>) => {
+      const now = new Date().toISOString();
+      let updated: TimetableActivity | null = null;
+      setTimetableActivities((prev) =>
+        prev
+          .map((a) => {
+            if (a.id !== id) return a;
+            updated = { ...a, ...patch, updatedAt: now };
+            return updated;
+          })
+          .sort((a, b) => a.startTime.localeCompare(b.startTime))
+      );
+      if (updated) {
+        const saved = updated as TimetableActivity;
+        await idbPut('timetableActivities', saved);
+        clearItemNew(id);
+        pushToast({ title: `Updated: ${saved.title}`, detail: 'Daily Timetable', tone: 'info' });
+      }
+    },
+    [clearItemNew, pushToast]
+  );
+
+  const deleteTimetableActivity = useCallback(async (id: string) => {
+    setTimetableActivities((prev) => prev.filter((a) => a.id !== id));
+    await idbDelete('timetableActivities', id);
+  }, []);
+
+  const toggleActivityCompleteForDate = useCallback(
+    async (activityId: string, dateStr: string) => {
+      const target = timetableActivities.find((a) => a.id === activityId);
+      if (!target || target.kind === 'fixed') return;
+
+      const isDone = target.completedDates.includes(dateStr);
+      const nextCompletedDates = isDone
+        ? target.completedDates.filter((d) => d !== dateStr)
+        : [...target.completedDates, dateStr].sort();
+
+      const xpKey = `act-${activityId}-${dateStr}`;
+      const alreadyAwarded =
+        target.xpAwardedDates.includes(dateStr) || hasTaskBeenAwardedXp(xpKey, xpEvents);
+
+      let nextXpEvents = xpEvents;
+      const prevLevel = calculateLevelProgress(
+        computeTotalXpFromEvents(xpEvents),
+        profile.xpConfig
+      ).level;
+
+      let awardNow = false;
+      if (!isDone && !alreadyAwarded && target.xpReward > 0) {
+        awardNow = true;
+        const ev: XPEvent = {
+          id: `xp-${xpKey}`,
+          taskId: xpKey,
+          taskTitle: target.title,
+          taskDate: dateStr,
+          category: target.category,
+          amount: target.xpReward,
+          awardedAt: new Date().toISOString(),
+        };
+        nextXpEvents = [...xpEvents, ev];
+        setXpEvents(nextXpEvents);
+        await idbPut('xpEvents', ev);
+      }
+
+      const updated: TimetableActivity = {
+        ...target,
+        completedDates: nextCompletedDates,
+        xpAwardedDates: awardNow
+          ? [...target.xpAwardedDates, dateStr]
+          : target.xpAwardedDates,
+        updatedAt: new Date().toISOString(),
+      };
+
+      setTimetableActivities((prev) => prev.map((a) => (a.id === activityId ? updated : a)));
+      await idbPut('timetableActivities', updated);
+
+      if (awardNow) {
+        const nextLevel = calculateLevelProgress(
+          computeTotalXpFromEvents(nextXpEvents),
+          profile.xpConfig
+        ).level;
+        pushToast({ title: `+${target.xpReward} XP`, detail: target.title, tone: 'xp' });
+        if (nextLevel > prevLevel) {
+          setLevelUpEvent({ fromLevel: prevLevel, toLevel: nextLevel });
+        }
+      }
+    },
+    [timetableActivities, xpEvents, profile.xpConfig, pushToast]
+  );
+
+  const addHomework: LifeOSContextValue['addHomework'] = useCallback(
+    async (input) => {
+      const now = new Date().toISOString();
+      const hwCfg = profile.homeworkXpConfig ?? DEFAULT_HOMEWORK_XP;
+      const item: HomeworkItem = {
+        id: generateId('hw'),
+        subjectId: input.subjectId,
+        title: input.title.trim(),
+        description: input.description.trim(),
+        dueDate: input.dueDate,
+        plannedWorkDate: input.plannedWorkDate ?? null,
+        plannedStartTime: input.plannedStartTime ?? null,
+        plannedEndTime: input.plannedEndTime ?? null,
+        difficulty: input.difficulty,
+        xpReward: input.xpReward ?? hwCfg[input.difficulty],
+        completed: false,
+        completedAt: null,
+        xpAwarded: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setHomework((prev) =>
+        [...prev, item].sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+      );
+      await idbPut('homework', item);
+      markItemNew(item.id);
+      // Never award XP for creating homework — only upon completion
+      pushToast({
+        title: `Newly added: ${item.title}`,
+        detail: `Homework • Due ${item.dueDate}`,
+        tone: 'success',
+      });
+      return item;
+    },
+    [profile.homeworkXpConfig, markItemNew, pushToast]
+  );
+
+  const updateHomework = useCallback(
+    async (id: string, patch: Partial<HomeworkItem>) => {
+      const now = new Date().toISOString();
+      let updated: HomeworkItem | null = null;
+      setHomework((prev) =>
+        prev
+          .map((h) => {
+            if (h.id !== id) return h;
+            updated = { ...h, ...patch, updatedAt: now };
+            return updated;
+          })
+          .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+      );
+      if (updated) {
+        const saved = updated as HomeworkItem;
+        await idbPut('homework', saved);
+        clearItemNew(id);
+        pushToast({ title: `Updated: ${saved.title}`, detail: 'Homework', tone: 'info' });
+      }
+    },
+    [clearItemNew, pushToast]
+  );
+
+  const deleteHomework = useCallback(async (id: string) => {
+    setHomework((prev) => prev.filter((h) => h.id !== id));
+    await idbDelete('homework', id);
+  }, []);
+
+  const toggleHomeworkComplete = useCallback(
+    async (id: string) => {
+      const target = homework.find((h) => h.id === id);
+      if (!target) return;
+      const nextDone = !target.completed;
+      const now = new Date().toISOString();
+
+      const xpKey = `hw-${id}`;
+      let awardNow = false;
+      let nextXpEvents = xpEvents;
+      const prevLevel = calculateLevelProgress(
+        computeTotalXpFromEvents(xpEvents),
+        profile.xpConfig
+      ).level;
+
+      if (nextDone && !target.xpAwarded && !hasTaskBeenAwardedXp(xpKey, xpEvents)) {
+        awardNow = true;
+        const ev: XPEvent = {
+          id: `xp-${xpKey}`,
+          taskId: xpKey,
+          taskTitle: `Homework: ${target.title}`,
+          taskDate: toLocalDateString(),
+          category: 'College',
+          amount: target.xpReward,
+          awardedAt: now,
+        };
+        nextXpEvents = [...xpEvents, ev];
+        setXpEvents(nextXpEvents);
+        await idbPut('xpEvents', ev);
+      }
+
+      const updated: HomeworkItem = {
+        ...target,
+        completed: nextDone,
+        completedAt: nextDone ? now : null,
+        xpAwarded: target.xpAwarded || awardNow,
+        updatedAt: now,
+      };
+      setHomework((prev) => prev.map((h) => (h.id === id ? updated : h)));
+      await idbPut('homework', updated);
+
+      if (awardNow) {
+        const nextLevel = calculateLevelProgress(
+          computeTotalXpFromEvents(nextXpEvents),
+          profile.xpConfig
+        ).level;
+        pushToast({
+          title: `+${target.xpReward} XP`,
+          detail: `Completed: ${target.title}`,
+          tone: 'xp',
+        });
+        if (nextLevel > prevLevel) {
+          setLevelUpEvent({ fromLevel: prevLevel, toLevel: nextLevel });
+        }
+      }
+    },
+    [homework, xpEvents, profile.xpConfig, pushToast]
+  );
+
+  const saveSurveyDraft = useCallback(
+    async (survey: ComprehensiveSurvey) => {
+      await updateProfile({ comprehensiveSurvey: { ...survey, updatedAt: new Date().toISOString() } });
+      pushToast({ title: 'Survey progress saved', detail: 'Resume anytime.', tone: 'info' });
+    },
+    [updateProfile, pushToast]
+  );
+
+  const applyComprehensiveSurvey = useCallback(
+    async (
+      survey: ComprehensiveSurvey,
+      username: string | undefined,
+      generatedActivities: TimetableActivity[],
+      subjectNames: string[]
+    ) => {
+      const now = new Date().toISOString();
+      await updateProfile({
+        ...(username?.trim() ? { username: username.trim() } : {}),
+        comprehensiveSurvey: { ...survey, submitted: true, updatedAt: now },
+        onboardingCompleted: true,
+        sleepTargetHours: survey.typicalSleepHours,
+        preferredFocusWindow: survey.preferredFocusWindow,
+        exerciseRestrictions: survey.physicalLimitations,
+      });
+
+      // Persist subjects (deduplicated)
+      const existingSubjLower = new Set(subjects.map((s) => s.name.toLowerCase()));
+      const newSubjs: Subject[] = [];
+      for (const name of subjectNames) {
+        const trimmed = name.trim();
+        if (!trimmed || existingSubjLower.has(trimmed.toLowerCase())) continue;
+        existingSubjLower.add(trimmed.toLowerCase());
+        const subj: Subject = {
+          id: generateId('subj'),
+          name: trimmed,
+          color: SUBJECT_COLORS[(subjects.length + newSubjs.length) % SUBJECT_COLORS.length],
+          createdAt: now,
+        };
+        newSubjs.push(subj);
+        await idbPut('subjects', subj);
+      }
+      if (newSubjs.length > 0) {
+        setSubjects((prev) => [...prev, ...newSubjs]);
+      }
+
+      // Persist generated timetable activities (replace cleanly if user regenerates)
+      await idbReplaceStore('timetableActivities', generatedActivities);
+      setTimetableActivities(generatedActivities);
+      pushToast({
+        title: 'Personalized timetable ready',
+        detail: `${generatedActivities.length} activities scheduled.`,
+        tone: 'success',
+      });
+    },
+    [updateProfile, subjects, pushToast]
+  );
+
   const applySurveyPlan = useCallback(
     async (survey: UserSurvey, plan: GeneratedRoutinePlan, username?: string) => {
       const today = toLocalDateString();
@@ -1013,6 +1385,9 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
       setWellbeingEntries(hydrated.wellbeingEntries);
       setCalendarEvents(hydrated.calendarEvents);
       setNotes(hydrated.notes);
+      setSubjects(hydrated.subjects);
+      setTimetableActivities(hydrated.timetableActivities);
+      setHomework(hydrated.homework);
       setReviews(hydrated.reviews);
       setCommandLogs(hydrated.commandLogs);
       pushToast({ title: 'Backup restored', detail: 'All local records loaded.', tone: 'success' });
@@ -1032,6 +1407,9 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
     setWellbeingEntries([]);
     setCalendarEvents([]);
     setNotes([]);
+    setSubjects([]);
+    setTimetableActivities([]);
+    setHomework([]);
     setReviews([]);
     setCommandLogs([]);
     setActiveSection('home');
@@ -1061,6 +1439,9 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
     wellbeingEntries,
     calendarEvents,
     notes,
+    subjects,
+    timetableActivities,
+    homework,
     reviews,
     commandLogs,
     levelProgress,
@@ -1104,6 +1485,18 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
     deleteCalendarEvent,
     saveNote,
     deleteNote,
+    addSubject,
+    deleteSubject,
+    addTimetableActivity,
+    updateTimetableActivity,
+    deleteTimetableActivity,
+    toggleActivityCompleteForDate,
+    addHomework,
+    updateHomework,
+    deleteHomework,
+    toggleHomeworkComplete,
+    saveSurveyDraft,
+    applyComprehensiveSurvey,
     applySurveyPlan,
     saveCommandLog,
     applyProposedActions,

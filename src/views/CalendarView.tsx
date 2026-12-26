@@ -44,6 +44,8 @@ export function CalendarView({
     setSelectedDate,
     tasks,
     calendarEvents,
+    timetableActivities,
+    homework,
     profile,
     toggleTaskComplete,
     updateTask,
@@ -81,6 +83,19 @@ export function CalendarView({
   const dayEvents = useMemo(
     () => calendarEvents.filter((e) => e.date === selectedDate),
     [calendarEvents, selectedDate]
+  );
+
+  const dayHomeworkDue = useMemo(
+    () => homework.filter((h) => h.dueDate === selectedDate),
+    [homework, selectedDate]
+  );
+
+  const dayTimetable = useMemo(
+    () =>
+      timetableActivities.filter(
+        (a) => a.active && a.daysOfWeek.includes(selectedWeekday)
+      ),
+    [timetableActivities, selectedWeekday]
   );
 
   const conflicts = useMemo(
@@ -276,6 +291,24 @@ export function CalendarView({
       </div>
 
       {/* Real-time Conflict Warning */}
+      {dayHomeworkDue.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+          <span className="font-semibold text-amber-300">Homework Due ({selectedDate}):</span>
+          {dayHomeworkDue.map((hw) => (
+            <span
+              key={hw.id}
+              className={`rounded-md border px-2 py-0.5 text-[11px] ${
+                hw.completed
+                  ? 'border-white/15 bg-white/5 text-slate-400 line-through'
+                  : 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+              }`}
+            >
+              {hw.title}
+            </span>
+          ))}
+        </div>
+      )}
+
       {viewMode === 'daily' && conflicts.length > 0 && (
         <div className="space-y-1.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-100">
           <div className="flex items-center gap-2 font-semibold text-amber-300">
@@ -318,6 +351,11 @@ export function CalendarView({
                   return s !== null && Math.floor(s / 60) === hour;
                 });
 
+                const hourActivities = dayTimetable.filter((a) => {
+                  const s = timeToMinutes(a.startTime);
+                  return s !== null && Math.floor(s / 60) === hour;
+                });
+
                 const hourTasks = scheduledTasks.filter((t) => {
                   const s = timeToMinutes(t.startTime);
                   return s !== null && Math.floor(s / 60) === hour;
@@ -346,6 +384,20 @@ export function CalendarView({
                             {weekdaySchedule?.busyEnd})
                           </span>
                         )}
+
+                      {hourActivities.map((a) => (
+                        <span
+                          key={a.id}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
+                            a.kind === 'fixed'
+                              ? 'border-indigo-400/30 bg-indigo-500/15 text-indigo-200'
+                              : 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
+                          }`}
+                        >
+                          <span className="font-mono-num">{a.startTime}</span>
+                          <span>{a.title}</span>
+                        </span>
+                      ))}
 
                       {hourEvents.map((ev) => (
                         <button
@@ -568,6 +620,7 @@ export function CalendarView({
               const dt = tasks.filter((t) => t.taskDate === cell.dateStr);
               const done = dt.filter((t) => t.completed).length;
               const de = calendarEvents.filter((e) => e.date === cell.dateStr);
+              const dhw = homework.filter((h) => h.dueDate === cell.dateStr);
               const isSelected = cell.dateStr === selectedDate;
               return (
                 <button
@@ -597,6 +650,11 @@ export function CalendarView({
                     {de.length > 0 && (
                       <span className="font-mono-num rounded bg-sky-500/20 px-1 text-[9px] text-sky-300">
                         {de.length} ev
+                      </span>
+                    )}
+                    {dhw.length > 0 && (
+                      <span className="font-mono-num rounded bg-amber-500/20 px-1 text-[9px] text-amber-300">
+                        {dhw.length} hw
                       </span>
                     )}
                   </div>

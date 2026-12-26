@@ -6,17 +6,20 @@ import {
   DailyPlan,
   DailyReview,
   Habit,
+  HomeworkItem,
   NoteEntry,
   PlayerProfile,
   Quest,
   Routine,
+  Subject,
   Task,
+  TimetableActivity,
   WellbeingEntry,
   XPEvent,
 } from '../types';
 
 const DB_NAME = 'lifeos_v2_db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 export const STORE_NAMES = [
   'meta',
@@ -29,6 +32,9 @@ export const STORE_NAMES = [
   'wellbeingEntries',
   'calendarEvents',
   'notes',
+  'subjects',
+  'timetableActivities',
+  'homework',
   'reviews',
   'commandLogs',
 ] as const;
@@ -152,6 +158,9 @@ export interface HydratedState {
   wellbeingEntries: WellbeingEntry[];
   calendarEvents: CalendarEvent[];
   notes: NoteEntry[];
+  subjects: Subject[];
+  timetableActivities: TimetableActivity[];
+  homework: HomeworkItem[];
   reviews: DailyReview[];
   commandLogs: CommandLogItem[];
 }
@@ -168,6 +177,9 @@ export async function loadAllStateFromDb(): Promise<HydratedState> {
     wellbeingEntries,
     calendarEvents,
     notes,
+    subjects,
+    timetableActivities,
+    homework,
     reviews,
     commandLogs,
   ] = await Promise.all([
@@ -181,6 +193,9 @@ export async function loadAllStateFromDb(): Promise<HydratedState> {
     idbGetAll<WellbeingEntry>('wellbeingEntries'),
     idbGetAll<CalendarEvent>('calendarEvents'),
     idbGetAll<NoteEntry>('notes'),
+    idbGetAll<Subject>('subjects'),
+    idbGetAll<TimetableActivity>('timetableActivities'),
+    idbGetAll<HomeworkItem>('homework'),
     idbGetAll<DailyReview>('reviews'),
     idbGetAll<CommandLogItem>('commandLogs'),
   ]);
@@ -196,6 +211,9 @@ export async function loadAllStateFromDb(): Promise<HydratedState> {
     wellbeingEntries,
     calendarEvents,
     notes: notes.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    subjects,
+    timetableActivities: timetableActivities.sort((a, b) => a.startTime.localeCompare(b.startTime)),
+    homework: homework.sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
     reviews,
     commandLogs: commandLogs.sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
   };
@@ -226,6 +244,9 @@ export async function importFullBackup(payload: AppBackupPayload): Promise<Hydra
     idbReplaceStore('wellbeingEntries', Array.isArray(payload.wellbeingEntries) ? payload.wellbeingEntries : []),
     idbReplaceStore('calendarEvents', Array.isArray(payload.calendarEvents) ? payload.calendarEvents : []),
     idbReplaceStore('notes', Array.isArray(payload.notes) ? payload.notes : []),
+    idbReplaceStore('subjects', Array.isArray(payload.subjects) ? payload.subjects : []),
+    idbReplaceStore('timetableActivities', Array.isArray(payload.timetableActivities) ? payload.timetableActivities : []),
+    idbReplaceStore('homework', Array.isArray(payload.homework) ? payload.homework : []),
     idbReplaceStore('reviews', Array.isArray(payload.reviews) ? payload.reviews : []),
     idbReplaceStore('commandLogs', Array.isArray(payload.commandLogs) ? payload.commandLogs : []),
   ]);

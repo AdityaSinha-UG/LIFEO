@@ -1,206 +1,196 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   CheckCircle2,
   Circle,
   Plus,
-  SlidersHorizontal,
-  ArrowRight,
   Bell,
+  Lock,
   Pencil,
   Trash2,
-  ArrowRightCircle,
-  Sparkles,
   CalendarDays,
-  ChevronDown,
-  ChevronUp,
+  BookOpen,
   Flame,
   Trophy,
+  SlidersHorizontal,
+  ArrowRight,
+  Clock,
 } from 'lucide-react';
 import { useLifeOS } from '../state/LifeOSContext';
-import { addDays, formatDisplayDate, getGreeting, toLocalDateString } from '../lib/date';
+import { formatDisplayDate, getGreeting, parseLocalDate, toLocalDateString } from '../lib/date';
+import { WEEKDAY_NAMES } from '../engine/scheduleEngine';
 import { AVATAR_OPTIONS } from '../theme/tokens';
-import { Task } from '../types';
+import {
+  ActivityKind,
+  HomeworkItem,
+  TASK_CATEGORIES,
+  TaskCategory,
+  TimetableActivity,
+} from '../types';
 import {
   CategoryBadge,
   EmptyState,
+  Modal,
   NewBadge,
   PlayerAvatar,
   XPBar,
 } from '../components/ui/Primitives';
 
 export function HomeView({
-  onAddTask,
-  onEditTask,
+  onAddHomework,
+  onEditHomework,
   onOpenScheduleStudio,
 }: {
-  onAddTask: () => void;
-  onEditTask: (task: Task) => void;
+  onAddHomework: () => void;
+  onEditHomework: (item: HomeworkItem) => void;
   onOpenScheduleStudio: () => void;
 }) {
   const {
     profile,
-    tasks,
-    quests,
+    timetableActivities,
+    homework,
+    subjects,
     xpEvents,
     levelProgress,
-    accountabilityInsights,
     consistencyStreak,
     weeklyChallenges,
-    addTask,
-    toggleTaskComplete,
-    rescheduleTask,
-    deleteTask,
-    rescheduleUnfinishedToToday,
+    toggleActivityCompleteForDate,
+    addTimetableActivity,
+    updateTimetableActivity,
+    deleteTimetableActivity,
+    toggleHomeworkComplete,
     setActiveSection,
-    setSelectedDate,
     isItemNew,
   } = useLifeOS();
 
   const today = toLocalDateString();
-  const [quickTitle, setQuickTitle] = useState('');
-  const [showNotifications, setShowNotifications] = useState(false);
-  const [showCompleted, setShowCompleted] = useState(true);
-
+  const todayWeekday = parseLocalDate(today).getDay();
   const avatar = AVATAR_OPTIONS.find((a) => a.id === profile.avatarId) ?? AVATAR_OPTIONS[0];
 
-  const todayTasks = tasks
-    .filter((t) => t.taskDate === today)
-    .sort((a, b) => a.sortOrder - b.sortOrder);
+  // Activity modal state
+  const [actModalOpen, setActModalOpen] = useState(false);
+  const [editingAct, setEditingAct] = useState<TimetableActivity | null>(null);
+  const [actTitle, setActTitle] = useState('');
+  const [actKind, setActKind] = useState<ActivityKind>('actionable');
+  const [actCategory, setActCategory] = useState<TaskCategory>('Personal');
+  const [actStart, setActStart] = useState('18:00');
+  const [actEnd, setActEnd] = useState('18:45');
+  const [actDays, setActDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
+  const [actXp, setActXp] = useState(1);
+  const [actReminder, setActReminder] = useState(true);
+  const [actNotes, setActNotes] = useState('');
 
-  const pendingTasks = todayTasks.filter((t) => !t.completed);
-  const completedTasks = todayTasks.filter((t) => t.completed);
+  const todayActivities = useMemo(
+    () =>
+      timetableActivities
+        .filter((a) => a.active && a.daysOfWeek.includes(todayWeekday))
+        .sort((a, b) => a.startTime.localeCompare(b.startTime)),
+    [timetableActivities, todayWeekday]
+  );
+
+  const fixedCommitments = todayActivities.filter((a) => a.kind === 'fixed');
+  const actionableActivities = todayActivities.filter((a) => a.kind === 'actionable');
+
+  const completedActCount = actionableActivities.filter((a) =>
+    a.completedDates.includes(today)
+  ).length;
+
+  const todayHomework = useMemo(
+    () =>
+      homework.filter(
+        (h) => h.plannedWorkDate === today || (!h.completed && h.dueDate <= today)
+      ),
+    [homework, today]
+  );
+
+  const totalActionable = actionableActivities.length + todayHomework.length;
+  const totalCompleted =
+    completedActCount + todayHomework.filter((h) => h.completed).length;
   const completionPct =
-    todayTasks.length > 0 ? Math.round((completedTasks.length / todayTasks.length) * 100) : 0;
+    totalActionable > 0 ? Math.round((totalCompleted / totalActionable) * 100) : 0;
 
   const todayXp = xpEvents
     .filter((e) => e.taskDate === today)
     .reduce((sum, e) => sum + e.amount, 0);
 
-  const mainGoals = quests.filter((q) => q.questType === 'main' && q.status === 'active');
-  const sideQuests = quests.filter((q) => q.questType === 'side' && q.status === 'active');
+  const getSubjectName = (id: string) => subjects.find((s) => s.id === id)?.name ?? 'General';
 
-  const getQuestProgress = (questId: string) => {
-    const q = quests.find((item) => item.id === questId);
-    if (!q || q.milestones.length === 0) return 0;
-    return Math.round((q.milestones.filter((m) => m.completed).length / q.milestones.length) * 100);
+  const openCreateActivity = () => {
+    setEditingAct(null);
+    setActTitle('');
+    setActKind('actionable');
+    setActCategory('Learning');
+    setActStart('18:00');
+    setActEnd('18:45');
+    setActDays([0, 1, 2, 3, 4, 5, 6]);
+    setActXp(1);
+    setActReminder(true);
+    setActNotes('');
+    setActModalOpen(true);
   };
 
-  const handleQuickAdd = async (e: React.FormEvent) => {
+  const openEditActivity = (act: TimetableActivity) => {
+    setEditingAct(act);
+    setActTitle(act.title);
+    setActKind(act.kind);
+    setActCategory(act.category);
+    setActStart(act.startTime);
+    setActEnd(act.endTime);
+    setActDays(act.daysOfWeek);
+    setActXp(act.xpReward);
+    setActReminder(act.reminderEnabled);
+    setActNotes(act.notes);
+    setActModalOpen(true);
+  };
+
+  const handleSaveActivity = async (e: React.FormEvent) => {
     e.preventDefault();
-    const title = quickTitle.trim();
-    if (!title) return;
-    await addTask({
-      taskDate: today,
-      title,
-      category: 'Personal',
-      priority: 'Should do',
-      estimatedMinutes: 25,
-      source: 'manual',
-    });
-    setQuickTitle('');
+    if (!actTitle.trim()) return;
+    if (editingAct) {
+      await updateTimetableActivity(editingAct.id, {
+        title: actTitle.trim(),
+        kind: actKind,
+        category: actCategory,
+        startTime: actStart,
+        endTime: actEnd,
+        daysOfWeek: actDays.length > 0 ? actDays : [todayWeekday],
+        xpReward: actKind === 'fixed' ? 0 : Math.max(0, actXp),
+        reminderEnabled: actReminder,
+        notes: actNotes.trim(),
+      });
+    } else {
+      await addTimetableActivity({
+        title: actTitle.trim(),
+        kind: actKind,
+        category: actCategory,
+        startTime: actStart,
+        endTime: actEnd,
+        daysOfWeek: actDays.length > 0 ? actDays : [todayWeekday],
+        xpReward: actKind === 'fixed' ? 0 : Math.max(0, actXp),
+        reminderEnabled: actReminder,
+        notes: actNotes.trim(),
+        subjectId: null,
+        active: true,
+      });
+    }
+    setActModalOpen(false);
   };
 
-  const renderTaskRow = (task: Task) => (
-    <motion.div
-      key={task.id}
-      layout
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.97 }}
-      className={`group flex items-start gap-3 rounded-xl border px-4 py-3.5 transition ${
-        task.completed
-          ? 'border-white/[0.04] bg-white/[0.015] opacity-65'
-          : 'border-white/[0.07] bg-[#13171E]/90 hover:border-white/[0.14]'
-      }`}
-    >
-      <button
-        type="button"
-        onClick={() => toggleTaskComplete(task.id)}
-        className="mt-0.5 shrink-0 text-slate-400 transition hover:scale-105 hover:text-[var(--accent)]"
-        aria-label={task.completed ? 'Mark incomplete' : 'Mark complete'}
-      >
-        {task.completed ? (
-          <CheckCircle2 className="h-5 w-5 text-[var(--accent)]" />
-        ) : (
-          <Circle className="h-5 w-5" />
-        )}
-      </button>
-
-      <div className="min-w-0 flex-1">
-        <div
-          className={`flex flex-wrap items-center gap-2 text-sm font-medium ${
-            task.completed ? 'text-slate-500 line-through' : 'text-slate-100'
-          }`}
-        >
-          <span>{task.title}</span>
-          {isItemNew(task.id) && <NewBadge />}
-        </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          <CategoryBadge category={task.category} />
-          {task.preferredTime && (
-            <span className="rounded-md bg-white/[0.04] px-2 py-0.5 text-[11px] text-slate-400">
-              {task.preferredTime}
-            </span>
-          )}
-          <span className="font-mono-num text-[11px] text-slate-500">
-            {task.estimatedMinutes}m
-          </span>
-          {task.postponedCount > 0 && (
-            <span className="text-[11px] text-amber-400/80">
-              Postponed {task.postponedCount}×
-            </span>
-          )}
-        </div>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-1">
-        <span className="font-mono-num mr-1 hidden rounded-md border border-white/[0.06] bg-white/[0.02] px-2 py-0.5 text-[10px] text-slate-400 sm:inline">
-          {task.xpAwarded ? '✓ 1 XP' : '+1 XP'}
-        </span>
-        {!task.completed && (
-          <button
-            type="button"
-            onClick={() => rescheduleTask(task.id, addDays(today, 1), true)}
-            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-white/[0.06] hover:text-amber-300"
-            title="Postpone to tomorrow"
-            aria-label="Postpone to tomorrow"
-          >
-            <ArrowRightCircle className="h-4 w-4" />
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => onEditTask(task)}
-          className="rounded-lg p-1.5 text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-100"
-          title="Edit task"
-          aria-label="Edit task"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => deleteTask(task.id)}
-          className="rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-400"
-          title="Delete task"
-          aria-label="Delete task"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </motion.div>
-  );
+  const toggleDay = (day: number) => {
+    setActDays((prev) =>
+      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day].sort((a, b) => a - b)
+    );
+  };
 
   return (
     <div className="space-y-6">
-      {/* A. Header */}
+      {/* Header */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3.5">
           <button
             type="button"
             onClick={() => setActiveSection('profile')}
             className="shrink-0 transition hover:opacity-90"
-            title="Open Profile & Settings"
           >
             <PlayerAvatar
               src={avatar.imageSrc}
@@ -219,115 +209,41 @@ export function HomeView({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {/* Level & XP pill */}
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setActiveSection('profile')}
-            className="flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-[#111419] px-3.5 py-2 transition hover:border-white/[0.16]"
+            onClick={onAddHomework}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-100 transition hover:border-[var(--accent-border)] hover:text-[var(--accent)]"
           >
-            <span className="accent-soft font-mono-num rounded-md px-2 py-0.5 text-[11px] font-bold">
-              LVL {levelProgress.level}
-            </span>
-            <span className="font-mono-num text-xs font-medium text-slate-200">
-              {levelProgress.totalXp} XP
-            </span>
+            <BookOpen className="h-3.5 w-3.5" />
+            Add Homework
           </button>
-
-          {/* Notifications button */}
           <button
             type="button"
-            onClick={() => setShowNotifications((v) => !v)}
-            className="relative rounded-xl border border-white/[0.08] bg-[#111419] p-2.5 text-slate-300 transition hover:border-white/[0.16] hover:text-white"
-            title="Accountability reminders"
-            aria-label="Toggle reminders"
+            onClick={openCreateActivity}
+            className="accent-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
           >
-            <Bell className="h-4 w-4" />
-            {accountabilityInsights.length > 0 && (
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--accent)]" />
-            )}
+            <Plus className="h-4 w-4" />
+            Add Activity
           </button>
         </div>
       </header>
 
-      {/* Expandable Reminders Drawer (keeps Home clean by default) */}
-      <AnimatePresence>
-        {showNotifications && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden"
-          >
-            <div className="surface-card space-y-2.5 rounded-2xl p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Reminders &amp; Check-Ins
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowNotifications(false)}
-                  className="text-xs text-slate-500 hover:text-slate-200"
-                >
-                  Close
-                </button>
-              </div>
-              {accountabilityInsights.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  You&apos;re all caught up. No pending nudges right now.
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                  {accountabilityInsights.map((ins) => (
-                    <div
-                      key={ins.id}
-                      className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3"
-                    >
-                      <div className="text-xs font-semibold text-slate-100">{ins.title}</div>
-                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-                        {ins.message}
-                      </p>
-                      {ins.actionLabel && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (ins.actionType === 'reschedule_unfinished') {
-                              await rescheduleUnfinishedToToday();
-                            } else if (ins.actionType === 'open_planner') {
-                              setSelectedDate(today);
-                              setActiveSection('calendar');
-                            } else if (ins.actionType === 'open_quest') {
-                              setActiveSection('quests');
-                            }
-                            setShowNotifications(false);
-                          }}
-                          className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent)] hover:underline"
-                        >
-                          {ins.actionLabel}
-                          <ArrowRight className="h-3 w-3" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* B. Daily Progress Strip */}
+      {/* Daily Progress Bar */}
       <section className="surface-card rounded-2xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-baseline gap-3">
-            <span className="font-mono-num text-2xl font-bold text-white">
-              {completedTasks.length}
-              <span className="text-slate-500">/{todayTasks.length}</span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="accent-soft font-mono-num rounded-lg px-2.5 py-1 text-xs font-bold">
+              LVL {levelProgress.level}
             </span>
-            <span className="text-sm text-slate-400">tasks completed today</span>
+            <span className="font-mono-num text-xl font-bold text-white">
+              {totalCompleted}
+              <span className="text-slate-500">/{totalActionable}</span>
+            </span>
+            <span className="text-xs text-slate-400">completed today</span>
           </div>
           <div className="flex items-center gap-4">
-            <span className="inline-flex items-center gap-1 font-mono-num text-xs font-medium text-amber-300">
+            <span className="inline-flex items-center gap-1 font-mono-num text-xs text-amber-300">
               <Flame className="h-3.5 w-3.5" />
               {consistencyStreak}d streak
             </span>
@@ -340,193 +256,221 @@ export function HomeView({
         <XPBar percent={completionPct} height={8} className="mt-3.5" />
       </section>
 
-      {/* Main Layout: Checklist Centerpiece + Compact Side Column */}
+      {/* Main Layout */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* C. MAIN DAILY CHECKLIST */}
-        <section className="space-y-4 lg:col-span-8">
-          <div className="surface-card rounded-2xl p-5 md:p-6">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        {/* Time-Based Daily Checklist */}
+        <section className="space-y-5 lg:col-span-8">
+          {/* Actionable Daily Timeline */}
+          <div className="surface-card rounded-2xl p-5 md:p-6 space-y-4">
+            <div className="flex items-center justify-between">
               <div>
-                <h2 className="font-display text-xl font-bold text-white">Daily Checklist</h2>
-                <p className="mt-0.5 text-xs text-slate-400">
-                  Manage today&apos;s tasks directly here. Each completion awards +1 XP.
+                <h2 className="font-display text-xl font-bold text-white">Today&apos;s Timetable</h2>
+                <p className="text-xs text-slate-400">
+                  Time-based daily activities — long-term goals live separately in Quests.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedDate(today);
-                    setActiveSection('calendar');
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-xs text-slate-300 transition hover:border-white/[0.18] hover:text-white"
-                >
-                  <CalendarDays className="h-3.5 w-3.5" />
-                  Calendar
-                </button>
-                <button
-                  type="button"
-                  onClick={onAddTask}
-                  className="accent-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add Task
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setActiveSection('calendar')}
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] hover:underline"
+              >
+                <CalendarDays className="h-3.5 w-3.5" />
+                Full Calendar
+              </button>
             </div>
 
-            {/* Inline Quick Add */}
-            <form onSubmit={handleQuickAdd} className="mb-5 flex gap-2">
-              <input
-                type="text"
-                value={quickTitle}
-                onChange={(e) => setQuickTitle(e.target.value)}
-                placeholder="Quick add a task for today..."
-                className="flex-1 rounded-xl border border-white/10 bg-[#0B0E12] px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:border-[var(--accent)] focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-muted)] px-4 py-2.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--accent-on)]"
-              >
-                Add
-              </button>
-            </form>
-
-            {todayTasks.length === 0 ? (
+            {actionableActivities.length === 0 ? (
               <EmptyState
-                icon={<Sparkles className="h-5 w-5" />}
-                title="No tasks for today yet"
-                description="Use Quick Add above or click Add Task to build your daily checklist."
+                icon={<Clock className="h-5 w-5" />}
+                title="No daily activities scheduled today"
+                description="Add a recurring time-based activity or retake the setup survey to auto-build your weekly timetable."
+                action={
+                  <button
+                    type="button"
+                    onClick={openCreateActivity}
+                    className="accent-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Activity
+                  </button>
+                }
               />
             ) : (
-              <div className="space-y-5">
-                {/* Pending */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    <span>Pending ({pendingTasks.length})</span>
-                  </div>
-                  {pendingTasks.length === 0 ? (
-                    <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-muted)] px-4 py-3 text-xs font-medium text-[var(--accent)]">
-                      All tasks for today are completed. Nice work!
-                    </div>
-                  ) : (
-                    <AnimatePresence mode="popLayout">
-                      {pendingTasks.map(renderTaskRow)}
-                    </AnimatePresence>
-                  )}
-                </div>
+              <div className="space-y-2">
+                {actionableActivities.map((act) => {
+                  const done = act.completedDates.includes(today);
+                  const awarded = act.xpAwardedDates.includes(today);
+                  return (
+                    <motion.div
+                      key={act.id}
+                      layout
+                      className={`group flex items-start gap-3 rounded-xl border px-4 py-3.5 transition ${
+                        done
+                          ? 'border-white/[0.04] bg-white/[0.015] opacity-65'
+                          : 'border-white/[0.07] bg-[#12161D] hover:border-white/[0.15]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleActivityCompleteForDate(act.id, today)}
+                        className="mt-0.5 shrink-0 text-slate-400 transition hover:text-[var(--accent)]"
+                        aria-label={done ? 'Mark incomplete' : 'Mark complete'}
+                      >
+                        {done ? (
+                          <CheckCircle2 className="h-5 w-5 text-[var(--accent)]" />
+                        ) : (
+                          <Circle className="h-5 w-5" />
+                        )}
+                      </button>
 
-                {/* Completed */}
-                {completedTasks.length > 0 && (
-                  <div className="space-y-2 border-t border-white/[0.06] pt-4">
+                      <div className="w-[96px] shrink-0 pt-0.5 font-mono-num text-xs font-semibold text-[var(--accent)]">
+                        {act.startTime}–{act.endTime}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`text-sm font-medium ${
+                              done ? 'line-through text-slate-500' : 'text-slate-100'
+                            }`}
+                          >
+                            {act.title}
+                          </span>
+                          {isItemNew(act.id) && <NewBadge />}
+                          {act.reminderEnabled && (
+                            <Bell className="h-3 w-3 text-slate-500" />
+                          )}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <CategoryBadge category={act.category} />
+                          <span className="text-[10px] text-slate-500">
+                            {act.daysOfWeek.length === 7
+                              ? 'Every day'
+                              : act.daysOfWeek.map((d) => WEEKDAY_NAMES[d]).join(', ')}
+                          </span>
+                          {act.notes && (
+                            <span className="truncate text-[11px] text-slate-500">{act.notes}</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1">
+                        <span className="font-mono-num mr-1 hidden rounded-md border border-white/[0.06] bg-white/[0.02] px-2 py-0.5 text-[10px] text-slate-400 sm:inline">
+                          {awarded ? `✓ ${act.xpReward} XP` : `+${act.xpReward} XP`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openEditActivity(act)}
+                          className="rounded-lg p-1.5 text-slate-500 hover:bg-white/5 hover:text-white"
+                          title="Edit activity"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteTimetableActivity(act.id)}
+                          className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-500/10 hover:text-rose-400"
+                          title="Delete activity"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Scheduled / Due Homework inside Daily Checklist */}
+            {todayHomework.length > 0 && (
+              <div className="border-t border-white/[0.06] pt-4 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <span>Homework (Due / Planned Today)</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('homework')}
+                    className="text-[var(--accent)] hover:underline"
+                  >
+                    View all
+                  </button>
+                </div>
+                {todayHomework.map((hw) => (
+                  <div
+                    key={hw.id}
+                    className={`flex items-center gap-3 rounded-xl border border-amber-500/20 bg-amber-500/[0.05] px-4 py-3 ${
+                      hw.completed ? 'opacity-60' : ''
+                    }`}
+                  >
                     <button
                       type="button"
-                      onClick={() => setShowCompleted((v) => !v)}
-                      className="flex w-full items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500 transition hover:text-slate-300"
+                      onClick={() => toggleHomeworkComplete(hw.id)}
+                      className="shrink-0 text-slate-400 hover:text-[var(--accent)]"
                     >
-                      <span>Completed ({completedTasks.length})</span>
-                      {showCompleted ? (
-                        <ChevronUp className="h-3.5 w-3.5" />
+                      {hw.completed ? (
+                        <CheckCircle2 className="h-5 w-5 text-[var(--accent)]" />
                       ) : (
-                        <ChevronDown className="h-3.5 w-3.5" />
+                        <Circle className="h-5 w-5" />
                       )}
                     </button>
-                    {showCompleted && (
-                      <AnimatePresence mode="popLayout">
-                        {completedTasks.map(renderTaskRow)}
-                      </AnimatePresence>
-                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className={`truncate text-sm font-medium ${hw.completed ? 'line-through text-slate-500' : 'text-slate-100'}`}>
+                        {hw.title}
+                      </div>
+                      <div className="text-[11px] text-amber-200/80">
+                        {getSubjectName(hw.subjectId)} • Due {hw.dueDate}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onEditHomework(hw)}
+                      className="rounded-lg p-1.5 text-slate-400 hover:text-white"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="font-mono-num shrink-0 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                      {hw.xpAwarded ? `✓ ${hw.xpReward} XP` : `+${hw.xpReward} XP`}
+                    </span>
                   </div>
-                )}
+                ))}
               </div>
             )}
           </div>
+
+          {/* Fixed Commitments (clearly separated) */}
+          {fixedCommitments.length > 0 && (
+            <div className="surface-card rounded-2xl p-5 space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-300">
+                <Lock className="h-3.5 w-3.5" />
+                <span>Fixed Commitments Today</span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {fixedCommitments.map((fc) => (
+                  <div
+                    key={fc.id}
+                    className="flex items-center justify-between rounded-xl border border-indigo-400/20 bg-indigo-500/[0.06] px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-indigo-100">{fc.title}</div>
+                      <div className="font-mono-num text-[11px] text-indigo-300/80">
+                        {fc.startTime}–{fc.endTime}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openEditActivity(fc)}
+                      className="rounded-lg p-1 text-indigo-300/70 hover:text-white"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
-        {/* Right Side Column: D. Active Quests & E. Command Centre */}
+        {/* Right Side Column */}
         <aside className="space-y-5 lg:col-span-4">
-          {/* D. Active Quests */}
-          <div className="surface-card space-y-4 rounded-2xl p-5">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-base font-bold text-white">Active Quests</h2>
-              <button
-                type="button"
-                onClick={() => setActiveSection('quests')}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] hover:underline"
-              >
-                View all
-                <ArrowRight className="h-3 w-3" />
-              </button>
-            </div>
-
-            {/* Main Goals */}
-            <div className="space-y-2">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                Main Goals
-              </div>
-              {mainGoals.length === 0 ? (
-                <p className="text-xs text-slate-500">No active main goals.</p>
-              ) : (
-                mainGoals.slice(0, 3).map((q) => {
-                  const pct = getQuestProgress(q.id);
-                  return (
-                    <button
-                      key={q.id}
-                      type="button"
-                      onClick={() => setActiveSection('quests')}
-                      className="block w-full rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-left transition hover:border-white/[0.14]"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 truncate text-xs font-semibold text-slate-100">
-                          <span className="truncate">{q.title}</span>
-                          {isItemNew(q.id) && <NewBadge />}
-                        </span>
-                        <span className="font-mono-num shrink-0 text-[11px] font-semibold text-[var(--accent)]">
-                          {pct}%
-                        </span>
-                      </div>
-                      <XPBar percent={pct} height={4} className="mt-2" />
-                    </button>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Side Quests */}
-            <div className="space-y-2 border-t border-white/[0.06] pt-3">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                Side Quests
-              </div>
-              {sideQuests.length === 0 ? (
-                <p className="text-xs text-slate-500">No active side quests.</p>
-              ) : (
-                sideQuests.slice(0, 3).map((q) => {
-                  const pct = getQuestProgress(q.id);
-                  return (
-                    <button
-                      key={q.id}
-                      type="button"
-                      onClick={() => setActiveSection('quests')}
-                      className="block w-full rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-left transition hover:border-white/[0.14]"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 truncate text-xs font-medium text-slate-200">
-                          <span className="truncate">{q.title}</span>
-                          {isItemNew(q.id) && <NewBadge />}
-                        </span>
-                        <span className="font-mono-num shrink-0 text-[11px] text-slate-400">
-                          {pct}%
-                        </span>
-                      </div>
-                      <XPBar percent={pct} height={4} className="mt-2" />
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Weekly Challenges */}
           <div className="surface-card space-y-3 rounded-2xl p-5">
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
               <Trophy className="h-4 w-4 text-[var(--accent)]" />
@@ -552,26 +496,160 @@ export function HomeView({
             </div>
           </div>
 
-          {/* E. Compact Schedule Studio Entry Point */}
           <div className="surface-card rounded-2xl p-5">
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
               <SlidersHorizontal className="h-4 w-4 text-[var(--accent)]" />
-              <span>Schedule Studio</span>
+              <span>Timetable &amp; Survey</span>
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-              Adjust weekday commitments, wake/sleep windows, and regenerate realistic slots.
+            <p className="mt-1.5 text-xs text-slate-400">
+              Update your weekday availability or retake the 12-section setup survey.
             </p>
             <button
               type="button"
               onClick={onOpenScheduleStudio}
-              className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-muted)] px-4 py-2.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--accent-on)]"
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-muted)] px-4 py-2.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--accent-on)]"
             >
-              Adjust My Schedule
+              Adjust Schedule
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </aside>
       </div>
+
+      {/* Add / Edit Activity Modal */}
+      <Modal
+        open={actModalOpen}
+        onClose={() => setActModalOpen(false)}
+        title={editingAct ? 'Edit Activity' : 'Add Timetable Activity'}
+        subtitle="Set exact start/end times and recurring weekdays."
+      >
+        <form onSubmit={handleSaveActivity} className="space-y-4">
+          <div className="grid grid-cols-2 gap-2">
+            {(['actionable', 'fixed'] as ActivityKind[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setActKind(k)}
+                className={`rounded-xl border py-2 text-xs font-semibold ${
+                  actKind === k ? 'accent-soft' : 'border-white/10 text-slate-400'
+                }`}
+              >
+                {k === 'actionable' ? 'Actionable Activity' : 'Fixed Commitment'}
+              </button>
+            ))}
+          </div>
+
+          <input
+            type="text"
+            required
+            value={actTitle}
+            onChange={(e) => setActTitle(e.target.value)}
+            placeholder="e.g., Japanese practice"
+            className="w-full rounded-xl border border-white/10 bg-[#0B0E12] px-3.5 py-2.5 text-sm text-slate-100"
+          />
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <label className="text-xs text-slate-400">
+              Start Time
+              <input
+                type="time"
+                required
+                value={actStart}
+                onChange={(e) => setActStart(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-white/10 bg-[#0B0E12] px-3 py-2 text-xs text-slate-100"
+              />
+            </label>
+            <label className="text-xs text-slate-400">
+              End Time
+              <input
+                type="time"
+                required
+                value={actEnd}
+                onChange={(e) => setActEnd(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-white/10 bg-[#0B0E12] px-3 py-2 text-xs text-slate-100"
+              />
+            </label>
+            <label className="text-xs text-slate-400 col-span-2 sm:col-span-1">
+              Category
+              <select
+                value={actCategory}
+                onChange={(e) => setActCategory(e.target.value as TaskCategory)}
+                className="mt-1 w-full rounded-xl border border-white/10 bg-[#0B0E12] px-3 py-2 text-xs text-slate-100"
+              >
+                {TASK_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div>
+            <div className="mb-1.5 text-xs text-slate-400">Recurring Weekdays</div>
+            <div className="flex flex-wrap gap-1.5">
+              {WEEKDAY_NAMES.map((name, idx) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => toggleDay(idx)}
+                  className={`rounded-lg border px-2.5 py-1 text-xs ${
+                    actDays.includes(idx) ? 'accent-soft' : 'border-white/10 text-slate-400'
+                  }`}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {actKind === 'actionable' && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                XP Reward:
+                <input
+                  type="number"
+                  min={0}
+                  max={5}
+                  value={actXp}
+                  onChange={(e) => setActXp(Number(e.target.value))}
+                  className="w-16 rounded-lg border border-white/10 bg-[#0B0E12] px-2 py-1 text-xs text-slate-100"
+                />
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={actReminder}
+                  onChange={(e) => setActReminder(e.target.checked)}
+                  className="accent-[#B5FF79]"
+                />
+                Reminder enabled
+              </label>
+            </div>
+          )}
+
+          <input
+            type="text"
+            value={actNotes}
+            onChange={(e) => setActNotes(e.target.value)}
+            placeholder="Optional notes..."
+            className="w-full rounded-xl border border-white/10 bg-[#0B0E12] px-3.5 py-2 text-xs text-slate-100"
+          />
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setActModalOpen(false)}
+              className="rounded-xl border border-white/10 px-4 py-2 text-xs text-slate-300"
+            >
+              Cancel
+            </button>
+            <button type="submit" className="accent-btn rounded-xl px-5 py-2 text-xs">
+              {editingAct ? 'Save Changes' : 'Add Activity'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

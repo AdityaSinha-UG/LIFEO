@@ -25,12 +25,154 @@ export const TASK_PRIORITIES: TaskPriority[] = ['Must do', 'Should do', 'Optiona
 export type AccentThemeKey = 'lime' | 'emerald' | 'cyan' | 'amber' | 'violet';
 export type NavSection =
   | 'home'
+  | 'homework'
   | 'calendar'
   | 'quests'
   | 'notes'
   | 'progress'
   | 'wellbeing'
   | 'profile';
+
+export interface Subject {
+  id: string;
+  name: string;
+  code?: string;
+  color: string;
+  createdAt: string;
+}
+
+export type ActivityKind = 'fixed' | 'actionable';
+
+export interface TimetableActivity {
+  id: string;
+  title: string;
+  kind: ActivityKind; // 'fixed' commitments vs 'actionable' checklist items
+  category: TaskCategory;
+  startTime: string; // HH:MM
+  endTime: string;   // HH:MM
+  daysOfWeek: number[]; // 0=Sun..6=Sat
+  xpReward: number;     // 0 for fixed commitments, 1+ for actionable
+  reminderEnabled: boolean;
+  notes: string;
+  subjectId?: string | null;
+  completedDates: string[]; // YYYY-MM-DD for daily completion
+  xpAwardedDates: string[]; // strict idempotency per date
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type HomeworkDifficulty = 'easy' | 'medium' | 'hard';
+
+export interface HomeworkXpConfig {
+  easy: number;   // default: 2
+  medium: number; // default: 2
+  hard: number;   // default: 3
+}
+
+export const DEFAULT_HOMEWORK_XP: HomeworkXpConfig = {
+  easy: 2,
+  medium: 2,
+  hard: 3,
+};
+
+export interface HomeworkItem {
+  id: string;
+  subjectId: string;
+  title: string;
+  description: string;
+  dueDate: string; // REQUIRED YYYY-MM-DD (on or before)
+  plannedWorkDate?: string | null;   // OPTIONAL YYYY-MM-DD
+  plannedStartTime?: string | null;  // OPTIONAL HH:MM
+  plannedEndTime?: string | null;    // OPTIONAL HH:MM
+  difficulty: HomeworkDifficulty;
+  xpReward: number; // configurable 2-3 XP default
+  completed: boolean;
+  completedAt: string | null;
+  xpAwarded: boolean; // strict idempotency: never double-awarded
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EducationProfile {
+  isStudent: boolean;
+  institutionName: string;
+  courseDegree: string;
+  department: string;
+  academicYear: string;
+  semester: string;
+  collegeDays: number[]; // 0=Sun..6=Sat
+  lectureStart: string;  // HH:MM
+  lectureEnd: string;    // HH:MM
+  lunchBreakTime: string; // HH:MM
+  travelMinutesEachWay: number;
+  examPreference: 'early_prep' | 'steady_review' | 'practice_focused';
+  assignmentPreference: 'as_soon_as_assigned' | 'split_across_days' | 'close_to_deadline';
+}
+
+export interface LearningSkillConfig {
+  id: string;
+  name: string;
+  level: 'beginner' | 'intermediate' | 'advanced';
+  objective: string;
+  frequencyPerWeek: number; // 1-7
+  preferredDays: number[];  // 0=Sun..6=Sat
+  preferredTimeSlot: 'Morning' | 'Afternoon' | 'Evening' | 'Night';
+  sessionMinutes: number;
+}
+
+export interface ComprehensiveSurvey {
+  // 1. Personal Profile
+  ageGroup?: string;
+  occupation?: string;
+  // 2. Daily Lifestyle
+  lifestylePace: 'calm' | 'balanced' | 'busy';
+  morningRoutinePreference: 'quick' | 'standard' | 'slow';
+  screenTimeHabit: 'low' | 'moderate' | 'high';
+  // 3. Sleep and Recovery
+  wakeTime: string;
+  sleepTime: string;
+  typicalSleepHours: number;
+  sleepQualityFeel: 'rested' | 'mixed' | 'tired';
+  recoveryActivities: string[];
+  // 4. Physical Activity and Fitness
+  heightCm?: number | null;
+  weightKg?: number | null;
+  fitnessLevel: FitnessLevel;
+  movementPreferences: string[];
+  // 5. Food Preferences and Eating Habits
+  dietPreference: 'balanced' | 'vegetarian' | 'vegan' | 'eggetarian' | 'high_protein' | 'other';
+  mealRegularity: 'regular' | 'sometimes_skipped' | 'irregular';
+  hydrationHabit: 'consistent' | 'needs_reminders' | 'low';
+  // 6. General Health and Wellbeing (optional & private)
+  healthConcerns: string[];
+  medicalConditions: string;
+  physicalLimitations: string;
+  // 7. Stress, Focus and Productivity
+  stressLevel: StressLevel;
+  baselineEnergy: EnergyLevel;
+  focusStyle: 'short_blocks' | 'standard_blocks' | 'deep_sessions';
+  distractionTriggers: string[];
+  // 8. Education and College
+  education: EducationProfile;
+  // 9. Learning and Skill Development
+  learningSkills: LearningSkillConfig[];
+  // 10. Personal Development and Hobbies
+  hobbies: string[];
+  includeDailyReflection: boolean;
+  // 11. Goals and Future Aspirations
+  personalGoals: string[];
+  shortTermAspiration: string;
+  longTermAspiration: string;
+  // 12. Weekly Availability and Scheduling Preferences
+  preferredFocusWindow: 'Morning' | 'Afternoon' | 'Evening' | 'Flexible';
+  weekdaySchedules: WeekdaySchedule[];
+  reminderPreference: 'off' | 'gentle' | 'active';
+  // Metadata
+  draftStep?: number;
+  submitted: boolean;
+  updatedAt: string;
+}
 
 export type FitnessLevel = 'beginner' | 'light' | 'moderate' | 'active';
 export type StressLevel = 'low' | 'moderate' | 'high';
@@ -141,7 +283,9 @@ export interface PlayerProfile {
   notificationsEnabled: boolean;
   dailyReminderTime: string;
   xpConfig: XPConfig;
+  homeworkXpConfig?: HomeworkXpConfig;
   survey?: UserSurvey;
+  comprehensiveSurvey?: ComprehensiveSurvey;
   createdAt: string;
   updatedAt: string;
 }
@@ -390,6 +534,9 @@ export interface AppBackupPayload {
   wellbeingEntries: WellbeingEntry[];
   calendarEvents?: CalendarEvent[];
   notes?: NoteEntry[];
+  subjects?: Subject[];
+  timetableActivities?: TimetableActivity[];
+  homework?: HomeworkItem[];
   reviews: DailyReview[];
   commandLogs: CommandLogItem[];
 }
