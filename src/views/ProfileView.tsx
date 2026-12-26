@@ -335,6 +335,15 @@ export function ProfileView() {
 
           <button
             type="button"
+            onClick={() => updateProfile({ onboardingCompleted: false })}
+            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-medium text-slate-200 hover:border-[var(--accent-border)]"
+          >
+            <Sliders className="h-4 w-4 text-[var(--accent)]" />
+            Retake Setup Survey
+          </button>
+
+          <button
+            type="button"
             onClick={handleExport}
             className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-medium text-slate-200 hover:border-[var(--accent-border)]"
           >

@@ -26,19 +26,21 @@ type MetricKey =
   | 'side_quests'
   | 'habit_consistency'
   | 'learning_minutes'
+  | 'fitness_activity'
   | 'wellbeing_sleep';
 
 type RangeKey = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
 
 const METRICS: Array<{ key: MetricKey; label: string; unit: string; chart: 'bar' | 'area' | 'line'; color: string }> = [
-  { key: 'tasks_completed', label: 'Tasks Completed', unit: 'tasks', chart: 'bar', color: '#A3E635' },
+  { key: 'tasks_completed', label: 'Tasks Completed', unit: 'tasks', chart: 'bar', color: '#B5FF79' },
   { key: 'xp_earned', label: 'XP Earned', unit: 'XP', chart: 'bar', color: '#22D3EE' },
   { key: 'level_progression', label: 'Level Progression', unit: 'LVL', chart: 'area', color: '#A78BFA' },
-  { key: 'main_quests', label: 'Main Quest Progress', unit: '%', chart: 'bar', color: '#A3E635' },
+  { key: 'main_quests', label: 'Main Quest Progress', unit: '%', chart: 'bar', color: '#B5FF79' },
   { key: 'side_quests', label: 'Side Quest Progress', unit: '%', chart: 'bar', color: '#38BDF8' },
   { key: 'habit_consistency', label: 'Habit Consistency', unit: 'check-ins', chart: 'bar', color: '#34D399' },
   { key: 'learning_minutes', label: 'Study & Learning Activity', unit: 'min', chart: 'area', color: '#FBBF24' },
-  { key: 'wellbeing_sleep', label: 'Wellbeing Trends (Sleep hrs)', unit: 'hrs', chart: 'line', color: '#FB7185' },
+  { key: 'fitness_activity', label: 'Fitness & Recovery Sessions', unit: 'sessions', chart: 'bar', color: '#4ADE80' },
+  { key: 'wellbeing_sleep', label: 'Sleep Tracking (hrs)', unit: 'hrs', chart: 'line', color: '#FB7185' },
 ];
 
 export function ProgressView() {
@@ -113,6 +115,20 @@ export function ProgressView() {
               (t.category === 'Learning' || t.category === 'Projects' || t.category === 'College')
           )
           .reduce((s, t) => s + t.estimatedMinutes, 0);
+      }
+      if (key === 'fitness_activity') {
+        const taskCount = tasks.filter(
+          (t) =>
+            t.taskDate === d &&
+            t.completed &&
+            (t.category === 'Health' || t.category === 'Recovery')
+        ).length;
+        const wbMove = wellbeingEntries.some(
+          (w) => w.date === d && w.entrySource === 'self_reported' && (w.movementDone || w.recoveryRoutineDone)
+        )
+          ? 1
+          : 0;
+        return taskCount + wbMove;
       }
       if (key === 'wellbeing_sleep') {
         const e = wellbeingEntries.find((w) => w.date === d && w.entrySource === 'self_reported');

@@ -8,9 +8,9 @@ import {
   UserCircle2,
   PanelLeftClose,
   PanelLeftOpen,
-  Terminal,
+  SlidersHorizontal,
+  BookOpen,
   Plus,
-  Sparkles,
 } from 'lucide-react';
 import { useLifeOS } from '../state/LifeOSContext';
 import { NavSection } from '../types';
@@ -19,8 +19,9 @@ import { AVATAR_OPTIONS } from '../theme/tokens';
 
 const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'home', label: 'Home', icon: Home },
-  { id: 'planner', label: 'Planner', icon: CalendarDays },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'quests', label: 'Quests', icon: Swords },
+  { id: 'notes', label: 'Notes', icon: BookOpen },
   { id: 'progress', label: 'Progress', icon: BarChart3 },
   { id: 'wellbeing', label: 'Wellbeing', icon: HeartPulse },
   { id: 'profile', label: 'Profile', icon: UserCircle2 },
@@ -29,16 +30,17 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.ComponentTyp
 export function AppShell({
   children,
   onQuickAddTask,
+  onOpenScheduleStudio,
 }: {
   children: React.ReactNode;
   onQuickAddTask: () => void;
+  onOpenScheduleStudio: () => void;
 }) {
   const {
     activeSection,
     setActiveSection,
     profile,
     levelProgress,
-    openCommandModal,
   } = useLifeOS();
   const [collapsed, setCollapsed] = useState(false);
 
@@ -107,18 +109,18 @@ export function AppShell({
           })}
         </nav>
 
-        {/* Command Action */}
+        {/* Schedule Action */}
         <div className="space-y-2 px-3 pb-3">
           <button
             type="button"
-            onClick={() => openCommandModal('edit_life')}
+            onClick={onOpenScheduleStudio}
             className={`flex w-full items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-[var(--accent-border)] hover:text-[var(--accent)] ${
               collapsed ? 'justify-center px-0' : ''
             }`}
-            title="Edit my routine"
+            title="Adjust schedule"
           >
-            <Terminal className="h-4 w-4 shrink-0" />
-            {!collapsed && <span>Edit My Routine</span>}
+            <SlidersHorizontal className="h-4 w-4 shrink-0" />
+            {!collapsed && <span>Adjust Schedule</span>}
           </button>
 
           <button
@@ -195,11 +197,11 @@ export function AppShell({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => openCommandModal('edit_life')}
+              onClick={onOpenScheduleStudio}
               className="rounded-lg border border-white/10 bg-white/[0.04] p-2 text-slate-300"
-              aria-label="Edit routine"
+              aria-label="Adjust schedule"
             >
-              <Terminal className="h-4 w-4" />
+              <SlidersHorizontal className="h-4 w-4" />
             </button>
             <button
               type="button"
@@ -218,7 +220,7 @@ export function AppShell({
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-6 border-t border-white/[0.08] bg-[#0C0F14]/95 px-1 py-1.5 backdrop-blur md:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-7 border-t border-white/[0.08] bg-[#0C0F14]/95 px-0.5 py-1.5 backdrop-blur md:hidden">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;

@@ -2,12 +2,13 @@ import React, { useState } from 'react';
 import { LifeOSProvider, useLifeOS } from './state/LifeOSContext';
 import { AppShell } from './components/AppShell';
 import { OnboardingView } from './components/OnboardingView';
-import { CommandCenterModal } from './components/CommandCenterModal';
+import { ScheduleAdjustModal } from './components/ScheduleAdjustModal';
 import { TaskFormModal } from './components/TaskFormModal';
 import { ToastAndLevelUpOverlays } from './components/ui/Overlays';
 import { HomeView } from './views/HomeView';
-import { PlannerView } from './views/PlannerView';
+import { CalendarView } from './views/CalendarView';
 import { QuestsView } from './views/QuestsView';
+import { NotesView } from './views/NotesView';
 import { ProgressView } from './views/ProgressView';
 import { WellbeingView } from './views/WellbeingView';
 import { ProfileView } from './views/ProfileView';
@@ -17,6 +18,7 @@ import { toLocalDateString } from './lib/date';
 function LifeOSAppContent() {
   const { ready, profile, activeSection, selectedDate } = useLifeOS();
   const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [taskDefaultDate, setTaskDefaultDate] = useState(toLocalDateString());
 
@@ -55,14 +57,26 @@ function LifeOSAppContent() {
   };
 
   return (
-    <AppShell onQuickAddTask={() => openAddTask()}>
+    <AppShell
+      onQuickAddTask={() => openAddTask()}
+      onOpenScheduleStudio={() => setScheduleModalOpen(true)}
+    >
       {activeSection === 'home' && (
-        <HomeView onAddTask={() => openAddTask(toLocalDateString())} onEditTask={openEditTask} />
+        <HomeView
+          onAddTask={() => openAddTask(toLocalDateString())}
+          onEditTask={openEditTask}
+          onOpenScheduleStudio={() => setScheduleModalOpen(true)}
+        />
       )}
-      {activeSection === 'planner' && (
-        <PlannerView onAddTask={(d) => openAddTask(d)} onEditTask={openEditTask} />
+      {activeSection === 'calendar' && (
+        <CalendarView
+          onAddTask={(d) => openAddTask(d)}
+          onEditTask={openEditTask}
+          onOpenScheduleStudio={() => setScheduleModalOpen(true)}
+        />
       )}
       {activeSection === 'quests' && <QuestsView />}
+      {activeSection === 'notes' && <NotesView />}
       {activeSection === 'progress' && <ProgressView />}
       {activeSection === 'wellbeing' && <WellbeingView />}
       {activeSection === 'profile' && <ProfileView />}
@@ -73,7 +87,10 @@ function LifeOSAppContent() {
         initialTask={editingTask}
         defaultDate={taskDefaultDate}
       />
-      <CommandCenterModal />
+      <ScheduleAdjustModal
+        open={scheduleModalOpen}
+        onClose={() => setScheduleModalOpen(false)}
+      />
       <ToastAndLevelUpOverlays />
     </AppShell>
   );

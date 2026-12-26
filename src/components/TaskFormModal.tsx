@@ -27,6 +27,8 @@ export function TaskFormModal({
   const [priority, setPriority] = useState<TaskPriority>('Should do');
   const [estimatedMinutes, setEstimatedMinutes] = useState(30);
   const [preferredTime, setPreferredTime] = useState('');
+  const [startTime, setStartTime] = useState('');
+  const [endTime, setEndTime] = useState('');
   const [linkedQuestId, setLinkedQuestId] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -39,6 +41,8 @@ export function TaskFormModal({
       setPriority(initialTask.priority);
       setEstimatedMinutes(initialTask.estimatedMinutes);
       setPreferredTime(initialTask.preferredTime ?? '');
+      setStartTime(initialTask.startTime ?? '');
+      setEndTime(initialTask.endTime ?? '');
       setLinkedQuestId(initialTask.linkedQuestId ?? '');
       setNotes(initialTask.notes);
     } else {
@@ -48,6 +52,8 @@ export function TaskFormModal({
       setPriority('Should do');
       setEstimatedMinutes(30);
       setPreferredTime('');
+      setStartTime('');
+      setEndTime('');
       setLinkedQuestId('');
       setNotes('');
     }
@@ -66,6 +72,8 @@ export function TaskFormModal({
         priority,
         estimatedMinutes,
         preferredTime: preferredTime.trim() || null,
+        startTime: startTime || null,
+        endTime: endTime || null,
         linkedQuestId: linkedQuestId || null,
         notes: notes.trim(),
       });
@@ -77,6 +85,8 @@ export function TaskFormModal({
         priority,
         estimatedMinutes,
         preferredTime: preferredTime.trim() || null,
+        startTime: startTime || null,
+        endTime: endTime || null,
         linkedQuestId: linkedQuestId || null,
         notes: notes.trim(),
         source: 'manual',
@@ -125,8 +135,33 @@ export function TaskFormModal({
               type="text"
               value={preferredTime}
               onChange={(e) => setPreferredTime(e.target.value)}
-              placeholder="e.g., Evening or 19:30"
+              placeholder="e.g., Morning, Evening"
               className="w-full rounded-xl border border-white/10 bg-[#0B0E12] px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-[var(--accent)] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              Start Time (optional, Calendar)
+            </label>
+            <input
+              type="time"
+              value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#0B0E12] px-3.5 py-2 text-sm text-slate-100 focus:border-[var(--accent)] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              End Time (optional)
+            </label>
+            <input
+              type="time"
+              value={endTime}
+              onChange={(e) => setEndTime(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#0B0E12] px-3.5 py-2 text-sm text-slate-100 focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
         </div>

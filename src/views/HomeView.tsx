@@ -4,7 +4,7 @@ import {
   CheckCircle2,
   Circle,
   Plus,
-  Terminal,
+  SlidersHorizontal,
   ArrowRight,
   Bell,
   Pencil,
@@ -14,6 +14,8 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronUp,
+  Flame,
+  Trophy,
 } from 'lucide-react';
 import { useLifeOS } from '../state/LifeOSContext';
 import { addDays, formatDisplayDate, getGreeting, toLocalDateString } from '../lib/date';
@@ -30,9 +32,11 @@ import {
 export function HomeView({
   onAddTask,
   onEditTask,
+  onOpenScheduleStudio,
 }: {
   onAddTask: () => void;
   onEditTask: (task: Task) => void;
+  onOpenScheduleStudio: () => void;
 }) {
   const {
     profile,
@@ -41,6 +45,8 @@ export function HomeView({
     xpEvents,
     levelProgress,
     accountabilityInsights,
+    consistencyStreak,
+    weeklyChallenges,
     addTask,
     toggleTaskComplete,
     rescheduleTask,
@@ -48,7 +54,6 @@ export function HomeView({
     rescheduleUnfinishedToToday,
     setActiveSection,
     setSelectedDate,
-    openCommandModal,
     isItemNew,
   } = useLifeOS();
 
@@ -290,7 +295,7 @@ export function HomeView({
                               await rescheduleUnfinishedToToday();
                             } else if (ins.actionType === 'open_planner') {
                               setSelectedDate(today);
-                              setActiveSection('planner');
+                              setActiveSection('calendar');
                             } else if (ins.actionType === 'open_quest') {
                               setActiveSection('quests');
                             }
@@ -322,6 +327,10 @@ export function HomeView({
             <span className="text-sm text-slate-400">tasks completed today</span>
           </div>
           <div className="flex items-center gap-4">
+            <span className="inline-flex items-center gap-1 font-mono-num text-xs font-medium text-amber-300">
+              <Flame className="h-3.5 w-3.5" />
+              {consistencyStreak}d streak
+            </span>
             <span className="font-mono-num text-sm font-semibold text-[var(--accent)]">
               +{todayXp} XP today
             </span>
@@ -348,12 +357,12 @@ export function HomeView({
                   type="button"
                   onClick={() => {
                     setSelectedDate(today);
-                    setActiveSection('planner');
+                    setActiveSection('calendar');
                   }}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-xs text-slate-300 transition hover:border-white/[0.18] hover:text-white"
                 >
                   <CalendarDays className="h-3.5 w-3.5" />
-                  Planner
+                  Calendar
                 </button>
                 <button
                   type="button"
@@ -517,21 +526,47 @@ export function HomeView({
             </div>
           </div>
 
-          {/* E. Compact Command Centre Entry Point */}
+          {/* Weekly Challenges */}
+          <div className="surface-card space-y-3 rounded-2xl p-5">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Trophy className="h-4 w-4 text-[var(--accent)]" />
+              <span>Weekly Challenges</span>
+            </div>
+            <div className="space-y-2.5">
+              {weeklyChallenges.map((wc) => {
+                const pct = Math.min(100, Math.round((wc.current / wc.target) * 100));
+                return (
+                  <div key={wc.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className={wc.completed ? 'font-semibold text-[var(--accent)]' : 'font-medium text-slate-200'}>
+                        {wc.title} {wc.completed ? '✓' : ''}
+                      </span>
+                      <span className="font-mono-num text-[11px] text-slate-400">
+                        {Math.min(wc.current, wc.target)}/{wc.target}
+                      </span>
+                    </div>
+                    <XPBar percent={pct} height={4} className="mt-2" />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* E. Compact Schedule Studio Entry Point */}
           <div className="surface-card rounded-2xl p-5">
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Terminal className="h-4 w-4 text-[var(--accent)]" />
-              <span>Command Centre</span>
+              <SlidersHorizontal className="h-4 w-4 text-[var(--accent)]" />
+              <span>Schedule Studio</span>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-              Update your schedule, move routines, or add goals with plain instructions.
+              Adjust weekday commitments, wake/sleep windows, and regenerate realistic slots.
             </p>
             <button
               type="button"
-              onClick={() => openCommandModal('edit_life')}
+              onClick={onOpenScheduleStudio}
               className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-muted)] px-4 py-2.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-[var(--accent-on)]"
             >
-              Edit My Plan
+              Adjust My Schedule
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>

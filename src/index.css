@@ -11,12 +11,12 @@
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
 
-  --accent: #a3e635;
-  --accent-hover: #bef264;
-  --accent-muted: rgba(163, 230, 53, 0.12);
-  --accent-border: rgba(163, 230, 53, 0.30);
-  --accent-on: #0b1202;
-  --accent-glow: 0 0 24px rgba(163, 230, 53, 0.18);
+  --accent: #b5ff79;
+  --accent-hover: #c8ff9b;
+  --accent-muted: rgba(181, 255, 121, 0.12);
+  --accent-border: rgba(181, 255, 121, 0.30);
+  --accent-on: #081202;
+  --accent-glow: 0 0 24px rgba(181, 255, 121, 0.18);
 }
 
 @layer base {

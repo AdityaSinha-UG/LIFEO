@@ -15,12 +15,12 @@ export const ACCENT_THEMES: Record<AccentThemeKey, AccentPalette> = {
   lime: {
     key: 'lime',
     label: 'Signal Lime',
-    primary: '#A3E635',
-    primaryHover: '#BEF264',
-    primaryMuted: 'rgba(163, 230, 53, 0.12)',
-    primaryBorder: 'rgba(163, 230, 53, 0.30)',
-    onPrimary: '#0B1202',
-    glow: '0 0 24px rgba(163, 230, 53, 0.18)',
+    primary: '#B5FF79',
+    primaryHover: '#C8FF9B',
+    primaryMuted: 'rgba(181, 255, 121, 0.12)',
+    primaryBorder: 'rgba(181, 255, 121, 0.30)',
+    onPrimary: '#081202',
+    glow: '0 0 24px rgba(181, 255, 121, 0.18)',
   },
   emerald: {
     key: 'emerald',

@@ -10,8 +10,16 @@ import { createDefaultProfile } from '../db/indexedDb';
 import { generateLocalPlan } from '../engine/localPlanner';
 import { computeAccountabilityInsights } from '../engine/accountabilityEngine';
 import { classifyLifeOSItem } from '../engine/categorizer';
+import {
+  buildPersonalizedPlanFromSurvey,
+  computeConsistencyStreak,
+  computeWeeklyChallenges,
+  createDefaultWeekdaySchedules,
+  detectScheduleConflicts,
+  getFreeSlotsForWeekday,
+} from '../engine/scheduleEngine';
 import { addDays, getCalendarMonthGrid, toLocalDateString } from '../lib/date';
-import { Routine, Task, XPEvent } from '../types';
+import { Routine, Task, UserSurvey, XPEvent } from '../types';
 
 describe('XP & Level Engine', () => {
   it('follows the default progression curve (15, 20, 25, 30...)', () => {
@@ -212,5 +220,105 @@ describe('Automatic Categorisation & Activity Feedback', () => {
       'command'
     );
     expect(resTask.actions[0]?.detail).toContain('DAILY QUESTS');
+  });
+});
+
+describe('Personalized Scheduling Rule Engine', () => {
+  const sampleSurvey: UserSurvey = {
+    fitnessLevel: 'beginner',
+    personalGoals: ['Learning & Academics', 'Fitness & Movement', 'Better Sleep'],
+    healthConcerns: ['Low energy'],
+    typicalSleepHours: 6.5,
+    stressLevel: 'high',
+    baselineEnergy: 'low',
+    currentHabits: ['Hydration'],
+    medicalConditions: '',
+    physicalLimitations: 'Recovering wrist injury',
+    wakeTime: '07:00',
+    sleepTime: '23:00',
+    preferredFocusWindow: 'Evening',
+    weekdaySchedules: createDefaultWeekdaySchedules(),
+    completedAt: '2026-12-26T00:00:00.000Z',
+  };
+
+  it('computes free slots respecting weekday commitments and buffers', () => {
+    const slots = getFreeSlotsForWeekday(sampleSurvey, 1); // Monday 09:30–17:00 busy
+    expect(slots.length).toBeGreaterThanOrEqual(2);
+    expect(slots.some((s) => s.period === 'Evening' && s.startTime === '17:30')).toBe(true);
+  });
+
+  it('respects physical limitations and high stress when generating routine', () => {
+    const plan = buildPersonalizedPlanFromSurvey(sampleSurvey, '2026-12-28');
+    expect(plan.starterTasks.length).toBeGreaterThan(0);
+    expect(plan.safetyNotes.some((n) => n.includes('Recovering wrist injury'))).toBe(true);
+    expect(plan.routines.some((r) => r.title.toLowerCase().includes('gentle'))).toBe(true);
+  });
+
+  it('detects overlapping schedule conflicts accurately', () => {
+    const conflicts = detectScheduleConflicts({
+      date: '2026-12-28',
+      tasks: [
+        {
+          id: 't-conflict',
+          dailyPlanId: null,
+          taskDate: '2026-12-28',
+          title: 'Study block',
+          category: 'Learning',
+          priority: 'Must do',
+          estimatedMinutes: 60,
+          preferredTime: 'Morning',
+          startTime: '10:00',
+          endTime: '11:00',
+          completed: false,
+          completedAt: null,
+          xpAwarded: false,
+          postponedCount: 0,
+          sortOrder: 0,
+          source: 'manual',
+          linkedQuestId: null,
+          notes: '',
+          createdAt: '',
+          updatedAt: '',
+        },
+      ],
+      events: [],
+      weekdaySchedule: {
+        dayOfWeek: 1,
+        hasCommitment: true,
+        commitmentLabel: 'College',
+        busyStart: '09:30',
+        busyEnd: '17:00',
+      },
+    });
+    expect(conflicts.length).toBe(1);
+    expect(conflicts[0].overlapWindow).toBe('10:00 – 11:00');
+  });
+
+  it('computes consistency streak and weekly challenges from real records', () => {
+    const today = toLocalDateString();
+    const tasks: Task[] = [0, 1, 2].map((offset) => ({
+      id: `streak-${offset}`,
+      dailyPlanId: null,
+      taskDate: addDays(today, -offset),
+      title: `Task ${offset}`,
+      category: 'Recovery',
+      priority: 'Should do',
+      estimatedMinutes: 20,
+      preferredTime: null,
+      completed: true,
+      completedAt: new Date().toISOString(),
+      xpAwarded: true,
+      postponedCount: 0,
+      sortOrder: 0,
+      source: 'manual',
+      linkedQuestId: null,
+      notes: '',
+      createdAt: '',
+      updatedAt: '',
+    }));
+    expect(computeConsistencyStreak(tasks, today)).toBe(3);
+    const challenges = computeWeeklyChallenges({ tasks, wellbeingEntries: [], todayStr: today });
+    const moveChallenge = challenges.find((c) => c.id === 'wc-move-3');
+    expect(moveChallenge?.completed).toBe(true);
   });
 });

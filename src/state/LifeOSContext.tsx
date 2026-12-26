@@ -3,12 +3,14 @@ import {
   AccountabilityInsight,
   Achievement,
   AppBackupPayload,
+  CalendarEvent,
   CommandLogItem,
   DailyPlan,
   DailyReview,
   Habit,
   LevelProgress,
   NavSection,
+  NoteEntry,
   PlayerProfile,
   ProposedAction,
   Quest,
@@ -16,6 +18,8 @@ import {
   Task,
   TaskCategory,
   TaskPriority,
+  UserSurvey,
+  WeeklyChallenge,
   WellbeingEntry,
   XPEvent,
 } from '../types';
@@ -37,6 +41,11 @@ import {
   hasTaskBeenAwardedXp,
 } from '../engine/xpEngine';
 import { computeAccountabilityInsights } from '../engine/accountabilityEngine';
+import {
+  computeConsistencyStreak,
+  computeWeeklyChallenges,
+  GeneratedRoutinePlan,
+} from '../engine/scheduleEngine';
 import { ACCENT_THEMES } from '../theme/tokens';
 import { generateId } from '../lib/validation';
 import { toLocalDateString } from '../lib/date';
@@ -63,12 +72,16 @@ interface LifeOSContextValue {
   dailyPlans: DailyPlan[];
   xpEvents: XPEvent[];
   wellbeingEntries: WellbeingEntry[];
+  calendarEvents: CalendarEvent[];
+  notes: NoteEntry[];
   reviews: DailyReview[];
   commandLogs: CommandLogItem[];
 
   levelProgress: LevelProgress;
   achievements: Achievement[];
   accountabilityInsights: AccountabilityInsight[];
+  consistencyStreak: number;
+  weeklyChallenges: WeeklyChallenge[];
 
   levelUpEvent: { fromLevel: number; toLevel: number } | null;
   dismissLevelUp: () => void;
@@ -93,6 +106,8 @@ interface LifeOSContextValue {
     priority: TaskPriority;
     estimatedMinutes: number;
     preferredTime?: string | null;
+    startTime?: string | null;
+    endTime?: string | null;
     linkedQuestId?: string | null;
     notes?: string;
     source?: Task['source'];
@@ -120,6 +135,18 @@ interface LifeOSContextValue {
   saveWellbeingEntry: (entry: Omit<WellbeingEntry, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => Promise<WellbeingEntry>;
   deleteWellbeingEntry: (id: string) => Promise<void>;
 
+  addCalendarEvent: (input: Omit<CalendarEvent, 'id' | 'createdAt' | 'updatedAt'>) => Promise<CalendarEvent>;
+  updateCalendarEvent: (id: string, patch: Partial<CalendarEvent>) => Promise<void>;
+  deleteCalendarEvent: (id: string) => Promise<void>;
+
+  saveNote: (
+    input: Omit<NoteEntry, 'id' | 'createdAt' | 'updatedAt'> & { id?: string },
+    silent?: boolean
+  ) => Promise<NoteEntry>;
+  deleteNote: (id: string) => Promise<void>;
+
+  applySurveyPlan: (survey: UserSurvey, plan: GeneratedRoutinePlan, username?: string) => Promise<void>;
+
   saveCommandLog: (log: CommandLogItem) => Promise<void>;
   applyProposedActions: (actions: ProposedAction[]) => Promise<string[]>;
 
@@ -143,6 +170,8 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
   const [dailyPlans, setDailyPlans] = useState<DailyPlan[]>([]);
   const [xpEvents, setXpEvents] = useState<XPEvent[]>([]);
   const [wellbeingEntries, setWellbeingEntries] = useState<WellbeingEntry[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
+  const [notes, setNotes] = useState<NoteEntry[]>([]);
   const [reviews, setReviews] = useState<DailyReview[]>([]);
   const [commandLogs, setCommandLogs] = useState<CommandLogItem[]>([]);
 
@@ -219,6 +248,8 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
         setDailyPlans(data.dailyPlans);
         setXpEvents(data.xpEvents);
         setWellbeingEntries(data.wellbeingEntries);
+        setCalendarEvents(data.calendarEvents);
+        setNotes(data.notes);
         setReviews(data.reviews);
         setCommandLogs(data.commandLogs);
         setReady(true);
@@ -266,6 +297,12 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
     [tasks, quests]
   );
 
+  const consistencyStreak = useMemo(() => computeConsistencyStreak(tasks), [tasks]);
+  const weeklyChallenges = useMemo(
+    () => computeWeeklyChallenges({ tasks, wellbeingEntries }),
+    [tasks, wellbeingEntries]
+  );
+
   const updateProfile = useCallback(
     async (patch: Partial<PlayerProfile>) => {
       setProfile((prev) => {
@@ -300,6 +337,8 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
         priority: input.priority,
         estimatedMinutes: Math.max(5, Math.min(240, Math.round(input.estimatedMinutes || 25))),
         preferredTime: input.preferredTime ?? null,
+        startTime: input.startTime ?? null,
+        endTime: input.endTime ?? null,
         completed: false,
         completedAt: null,
         xpAwarded: false,
@@ -687,6 +726,198 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
     await idbDelete('wellbeingEntries', id);
   }, []);
 
+  const addCalendarEvent: LifeOSContextValue['addCalendarEvent'] = useCallback(
+    async (input) => {
+      const now = new Date().toISOString();
+      const ev: CalendarEvent = {
+        ...input,
+        id: generateId('ev'),
+        createdAt: now,
+        updatedAt: now,
+      };
+      setCalendarEvents((prev) => [...prev, ev]);
+      await idbPut('calendarEvents', ev);
+      markItemNew(ev.id);
+      pushToast({
+        title: `Newly added: ${ev.title}`,
+        detail: `Calendar • ${ev.date} ${ev.startTime}–${ev.endTime}`,
+        tone: 'success',
+      });
+      return ev;
+    },
+    [markItemNew, pushToast]
+  );
+
+  const updateCalendarEvent = useCallback(
+    async (id: string, patch: Partial<CalendarEvent>) => {
+      const now = new Date().toISOString();
+      let updated: CalendarEvent | null = null;
+      setCalendarEvents((prev) =>
+        prev.map((ev) => {
+          if (ev.id !== id) return ev;
+          updated = { ...ev, ...patch, updatedAt: now };
+          return updated;
+        })
+      );
+      if (updated) {
+        const saved = updated as CalendarEvent;
+        await idbPut('calendarEvents', saved);
+        clearItemNew(id);
+        pushToast({
+          title: `Updated: ${saved.title}`,
+          detail: 'Calendar',
+          tone: 'info',
+        });
+      }
+    },
+    [clearItemNew, pushToast]
+  );
+
+  const deleteCalendarEvent = useCallback(async (id: string) => {
+    setCalendarEvents((prev) => prev.filter((ev) => ev.id !== id));
+    await idbDelete('calendarEvents', id);
+  }, []);
+
+  const saveNote: LifeOSContextValue['saveNote'] = useCallback(
+    async (input, silent = false) => {
+      const now = new Date().toISOString();
+      const existing = input.id ? notes.find((n) => n.id === input.id) : undefined;
+      const saved: NoteEntry = {
+        ...input,
+        id: input.id ?? generateId('note'),
+        title: input.title.trim() || (input.kind === 'journal' ? `Journal • ${input.date}` : 'Untitled Note'),
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      setNotes((prev) => {
+        const exists = prev.some((n) => n.id === saved.id);
+        const next = exists
+          ? prev.map((n) => (n.id === saved.id ? saved : n))
+          : [saved, ...prev];
+        return next.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      });
+      await idbPut('notes', saved);
+      if (!silent) {
+        if (existing) {
+          pushToast({ title: `Updated: ${saved.title}`, detail: 'My Notes', tone: 'info' });
+        } else {
+          markItemNew(saved.id);
+          pushToast({ title: `Newly added: ${saved.title}`, detail: 'My Notes', tone: 'success' });
+        }
+      }
+      return saved;
+    },
+    [notes, markItemNew, pushToast]
+  );
+
+  const deleteNote = useCallback(async (id: string) => {
+    setNotes((prev) => prev.filter((n) => n.id !== id));
+    await idbDelete('notes', id);
+  }, []);
+
+  const applySurveyPlan = useCallback(
+    async (survey: UserSurvey, plan: GeneratedRoutinePlan, username?: string) => {
+      const today = toLocalDateString();
+      const weekday = survey.weekdaySchedules.find((s) => s.hasCommitment);
+      await updateProfile({
+        ...(username?.trim() ? { username: username.trim() } : {}),
+        survey,
+        onboardingCompleted: true,
+        preferredFocusWindow: survey.preferredFocusWindow,
+        sleepTargetHours: survey.typicalSleepHours,
+        usualScheduleStart: weekday?.busyStart ?? '09:30',
+        usualScheduleEnd: weekday?.busyEnd ?? '17:00',
+        exerciseRestrictions: survey.physicalLimitations,
+      });
+
+      const now = new Date().toISOString();
+      // Save routines (skip exact duplicate titles)
+      const existingRoutineTitles = new Set(routines.map((r) => r.title.toLowerCase()));
+      for (const r of plan.routines) {
+        if (existingRoutineTitles.has(r.title.toLowerCase())) continue;
+        const created: Routine = {
+          ...r,
+          id: generateId('routine'),
+          createdAt: now,
+          updatedAt: now,
+        };
+        setRoutines((prev) => [...prev, created]);
+        await idbPut('routines', created);
+      }
+
+      // Save habits
+      const existingHabitTitles = new Set(habits.map((h) => h.title.toLowerCase()));
+      for (const h of plan.habits) {
+        if (existingHabitTitles.has(h.title.toLowerCase())) continue;
+        const created: Habit = {
+          ...h,
+          id: generateId('habit'),
+          completedDates: [],
+          createdAt: now,
+          updatedAt: now,
+        };
+        setHabits((prev) => [...prev, created]);
+        await idbPut('habits', created);
+      }
+
+      // Save quests
+      const existingQuestTitles = new Set(quests.map((q) => q.title.toLowerCase()));
+      for (const q of plan.quests) {
+        if (existingQuestTitles.has(q.title.toLowerCase())) continue;
+        const created: Quest = {
+          ...q,
+          id: generateId('quest'),
+          createdAt: now,
+          updatedAt: now,
+        };
+        setQuests((prev) => [created, ...prev]);
+        await idbPut('quests', created);
+      }
+
+      // Save starter tasks for today
+      const existingTaskTitles = new Set(
+        tasks.filter((t) => t.taskDate === today).map((t) => t.title.toLowerCase())
+      );
+      let order = tasks.filter((t) => t.taskDate === today).length;
+      for (const t of plan.starterTasks) {
+        if (existingTaskTitles.has(t.title.toLowerCase())) continue;
+        const created: Task = {
+          id: generateId('task'),
+          dailyPlanId: null,
+          taskDate: today,
+          title: t.title,
+          category: t.category,
+          priority: t.priority,
+          estimatedMinutes: t.estimatedMinutes,
+          preferredTime: t.preferredTime,
+          startTime: t.startTime,
+          endTime: t.endTime,
+          completed: false,
+          completedAt: null,
+          xpAwarded: false,
+          postponedCount: 0,
+          sortOrder: order,
+          source: 'planner',
+          linkedQuestId: null,
+          notes: t.notes,
+          createdAt: now,
+          updatedAt: now,
+        };
+        order += 1;
+        setTasks((prev) => [...prev, created]);
+        await idbPut('tasks', created);
+        markItemNew(created.id);
+      }
+
+      pushToast({
+        title: 'Personalized routine ready',
+        detail: `${plan.starterTasks.length} tasks added for today.`,
+        tone: 'success',
+      });
+    },
+    [updateProfile, routines, habits, quests, tasks, markItemNew, pushToast]
+  );
+
   const saveCommandLog = useCallback(async (log: CommandLogItem) => {
     setCommandLogs((prev) => [log, ...prev].slice(0, 40));
     await idbPut('commandLogs', log);
@@ -780,6 +1011,8 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
       setDailyPlans(hydrated.dailyPlans);
       setXpEvents(hydrated.xpEvents);
       setWellbeingEntries(hydrated.wellbeingEntries);
+      setCalendarEvents(hydrated.calendarEvents);
+      setNotes(hydrated.notes);
       setReviews(hydrated.reviews);
       setCommandLogs(hydrated.commandLogs);
       pushToast({ title: 'Backup restored', detail: 'All local records loaded.', tone: 'success' });
@@ -797,6 +1030,8 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
     setDailyPlans([]);
     setXpEvents([]);
     setWellbeingEntries([]);
+    setCalendarEvents([]);
+    setNotes([]);
     setReviews([]);
     setCommandLogs([]);
     setActiveSection('home');
@@ -824,11 +1059,15 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
     dailyPlans,
     xpEvents,
     wellbeingEntries,
+    calendarEvents,
+    notes,
     reviews,
     commandLogs,
     levelProgress,
     achievements,
     accountabilityInsights,
+    consistencyStreak,
+    weeklyChallenges,
     levelUpEvent,
     dismissLevelUp: () => setLevelUpEvent(null),
     commandModalOpen,
@@ -860,6 +1099,12 @@ export function LifeOSProvider({ children }: { children: React.ReactNode }) {
     deleteHabit,
     saveWellbeingEntry,
     deleteWellbeingEntry,
+    addCalendarEvent,
+    updateCalendarEvent,
+    deleteCalendarEvent,
+    saveNote,
+    deleteNote,
+    applySurveyPlan,
     saveCommandLog,
     applyProposedActions,
     exportBackupJson,

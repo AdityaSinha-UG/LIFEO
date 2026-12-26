@@ -1,10 +1,12 @@
 import {
   AppBackupPayload,
+  CalendarEvent,
   CommandLogItem,
   DEFAULT_XP_CONFIG,
   DailyPlan,
   DailyReview,
   Habit,
+  NoteEntry,
   PlayerProfile,
   Quest,
   Routine,
@@ -14,7 +16,7 @@ import {
 } from '../types';
 
 const DB_NAME = 'lifeos_v2_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export const STORE_NAMES = [
   'meta',
@@ -25,6 +27,8 @@ export const STORE_NAMES = [
   'dailyPlans',
   'xpEvents',
   'wellbeingEntries',
+  'calendarEvents',
+  'notes',
   'reviews',
   'commandLogs',
 ] as const;
@@ -146,6 +150,8 @@ export interface HydratedState {
   dailyPlans: DailyPlan[];
   xpEvents: XPEvent[];
   wellbeingEntries: WellbeingEntry[];
+  calendarEvents: CalendarEvent[];
+  notes: NoteEntry[];
   reviews: DailyReview[];
   commandLogs: CommandLogItem[];
 }
@@ -160,6 +166,8 @@ export async function loadAllStateFromDb(): Promise<HydratedState> {
     dailyPlans,
     xpEvents,
     wellbeingEntries,
+    calendarEvents,
+    notes,
     reviews,
     commandLogs,
   ] = await Promise.all([
@@ -171,6 +179,8 @@ export async function loadAllStateFromDb(): Promise<HydratedState> {
     idbGetAll<DailyPlan>('dailyPlans'),
     idbGetAll<XPEvent>('xpEvents'),
     idbGetAll<WellbeingEntry>('wellbeingEntries'),
+    idbGetAll<CalendarEvent>('calendarEvents'),
+    idbGetAll<NoteEntry>('notes'),
     idbGetAll<DailyReview>('reviews'),
     idbGetAll<CommandLogItem>('commandLogs'),
   ]);
@@ -184,6 +194,8 @@ export async function loadAllStateFromDb(): Promise<HydratedState> {
     dailyPlans,
     xpEvents,
     wellbeingEntries,
+    calendarEvents,
+    notes: notes.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     reviews,
     commandLogs: commandLogs.sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
   };
@@ -212,6 +224,8 @@ export async function importFullBackup(payload: AppBackupPayload): Promise<Hydra
     idbReplaceStore('dailyPlans', Array.isArray(payload.dailyPlans) ? payload.dailyPlans : []),
     idbReplaceStore('xpEvents', Array.isArray(payload.xpEvents) ? payload.xpEvents : []),
     idbReplaceStore('wellbeingEntries', Array.isArray(payload.wellbeingEntries) ? payload.wellbeingEntries : []),
+    idbReplaceStore('calendarEvents', Array.isArray(payload.calendarEvents) ? payload.calendarEvents : []),
+    idbReplaceStore('notes', Array.isArray(payload.notes) ? payload.notes : []),
     idbReplaceStore('reviews', Array.isArray(payload.reviews) ? payload.reviews : []),
     idbReplaceStore('commandLogs', Array.isArray(payload.commandLogs) ? payload.commandLogs : []),
   ]);

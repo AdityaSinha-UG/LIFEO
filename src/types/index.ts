@@ -25,11 +25,92 @@ export const TASK_PRIORITIES: TaskPriority[] = ['Must do', 'Should do', 'Optiona
 export type AccentThemeKey = 'lime' | 'emerald' | 'cyan' | 'amber' | 'violet';
 export type NavSection =
   | 'home'
-  | 'planner'
+  | 'calendar'
   | 'quests'
+  | 'notes'
   | 'progress'
   | 'wellbeing'
   | 'profile';
+
+export type FitnessLevel = 'beginner' | 'light' | 'moderate' | 'active';
+export type StressLevel = 'low' | 'moderate' | 'high';
+
+export interface WeekdaySchedule {
+  dayOfWeek: number; // 0=Sun..6=Sat
+  hasCommitment: boolean;
+  commitmentLabel: string; // e.g., "College", "Work", "Free Day"
+  busyStart: string; // HH:MM
+  busyEnd: string;   // HH:MM
+}
+
+export interface UserSurvey {
+  // Basic optional health & profile
+  ageGroup?: string;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  fitnessLevel: FitnessLevel;
+  personalGoals: string[]; // e.g. ["Learning & Academics", "Consistent Movement", "Better Sleep", "Career / Projects"]
+  healthConcerns: string[]; // e.g. ["Low energy", "Irregular sleep", "High stress"]
+  // Sleep, stress, energy & habits
+  typicalSleepHours: number;
+  stressLevel: StressLevel;
+  baselineEnergy: EnergyLevel;
+  currentHabits: string[];
+  // Optional private medical / physical limitations (never diagnosed)
+  medicalConditions: string;
+  physicalLimitations: string;
+  // Schedule preferences
+  wakeTime: string;  // HH:MM
+  sleepTime: string; // HH:MM
+  preferredFocusWindow: 'Morning' | 'Afternoon' | 'Evening' | 'Flexible';
+  weekdaySchedules: WeekdaySchedule[];
+  completedAt: string;
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  startTime: string; // HH:MM
+  endTime: string;   // HH:MM
+  category: TaskCategory;
+  notes: string;
+  isBusyBlock?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScheduleConflict {
+  id: string;
+  date: string;
+  firstTitle: string;
+  secondTitle: string;
+  overlapWindow: string;
+  reason: string;
+}
+
+export interface NoteEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  title: string;
+  content: string;
+  kind: 'note' | 'journal';
+  promptUsed?: string;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WeeklyChallenge {
+  id: string;
+  title: string;
+  description: string;
+  current: number;
+  target: number;
+  unit: string;
+  completed: boolean;
+  category: TaskCategory;
+}
 
 export interface XPConfig {
   xpPerTask: number;        // Default: 1
@@ -60,6 +141,7 @@ export interface PlayerProfile {
   notificationsEnabled: boolean;
   dailyReminderTime: string;
   xpConfig: XPConfig;
+  survey?: UserSurvey;
   createdAt: string;
   updatedAt: string;
 }
@@ -127,7 +209,9 @@ export interface Task {
   category: TaskCategory;
   priority: TaskPriority;
   estimatedMinutes: number;
-  preferredTime: string | null; // optional time block
+  preferredTime: string | null; // optional label (Morning/Evening)
+  startTime?: string | null;    // optional HH:MM for calendar slot
+  endTime?: string | null;      // optional HH:MM for calendar slot
   completed: boolean;
   completedAt: string | null;
   xpAwarded: boolean; // strict idempotency flag
@@ -304,6 +388,8 @@ export interface AppBackupPayload {
   dailyPlans: DailyPlan[];
   xpEvents: XPEvent[];
   wellbeingEntries: WellbeingEntry[];
+  calendarEvents?: CalendarEvent[];
+  notes?: NoteEntry[];
   reviews: DailyReview[];
   commandLogs: CommandLogItem[];
 }
